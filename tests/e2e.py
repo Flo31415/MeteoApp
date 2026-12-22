@@ -16,8 +16,8 @@ with sync_playwright() as p:
                 r.fulfill(path=f, content_type=t) if os.path.exists(f) else r.fulfill(status=404)
             c.route('https://appassets.androidplatform.net/**', srv)
             g.add_init_script("window.AndroidApp={isDark:()=>%s,setBars(){},takeOld:()=>'',locate:()=>setTimeout(()=>onLocation(%s,%s,'%s','%s'),20)}" % ('true' if n % 2 else 'false', la, lo, name, cc))
-            g.goto('https://appassets.androidplatform.net/index.html'); g.wait_for_selector('#view:not([hidden])', timeout=30000)
-            L(f'## {name}', g.inner_text('#model'), '|', g.inner_text('#rain b')); g.wait_for_timeout(4500); L('  avec radar :', g.inner_text('#rain b'), g.evaluate("data.rain&&data.rain.filter(s=>s.m==='radar').map(s=>+s.mm.toFixed(2))")); g.click('[data-radar]')
+            g.goto('https://appassets.androidplatform.net/index.html'); g.wait_for_selector('#view:not([hidden])', timeout=40000)
+            L(f'## {name}', g.inner_text('#model'), '|', g.inner_text('#rain b')); g.wait_for_timeout(9000); L('  avec radar :', g.inner_text('#rain b'), g.evaluate("data.rain&&data.rain.filter(s=>s.m==='radar').map(s=>+s.mm.toFixed(2))")); g.click('[data-radar]')
             g.wait_for_function("window.radarState&&radarState().steps[radarState().cur]?.[2]", timeout=60000); g.wait_for_timeout(2500)
             s = g.evaluate('radarState()'); L('  étapes', {k: sum(x[0] == k for x in s['steps']) for k in ('radar', 'flow', 'model')}, s['region'], g.inner_text('#rnote')); g.screenshot(path=f'{O}{n}_now.png')
             for tag, kind, last in (('flow', 'flow', 1), ('model', 'model', 0), ('late', 'model', 1)):

@@ -157,7 +157,7 @@ function strip(hours, k, nowFirst) {
 const airAt = (t, v) => { const H = data.air && data.air.hourly, i = H ? H.time.indexOf(t) : -1, x = i < 0 || !H[v] ? null : H[v][i]; return x === undefined ? null : x; };
 function renderRain(now) {
   const r = rainText(data.rain, now);
-  let h = r ? `<b>${r.title}</b>${r.sub ? `<p>${r.sub}</p>` : ''}` : '<b>Pluie des prochaines heures indisponible</b>';
+  let h = r ? `<b>${r.title}</b>${r.sub ? `<p>${r.sub}</p>` : ''}` : data.rain === undefined ? '<b>Pluie à venir : chargement…</b>' : '<b>Pluie des prochaines heures indisponible</b>';
   if (r && r.wet) {
     const top = Math.max(.6, ...r.slots.map(s => s.mm)), n = r.slots.length, at = i => clock(mins(r.slots[i].end) - 15);
     h += `<div class="bars" aria-hidden="true">${r.slots.map(s => `<i style="height:${s.mm >= WET ? Math.max(4, s.mm / top * 50) : 0}px"></i>`).join('')}</div><div class="ticks"><span>Maint.</span><span>${at(n >> 2)}</span><span>${at(n >> 1)}</span><span>${at(3 * n >> 2)}</span><span>${clock(mins(r.slots[n - 1].end))}</span></div>`;
@@ -222,7 +222,7 @@ async function getOnce(u, ms) {
   try { const r = await fetch(u, { signal: c.signal, cache: 'no-store' }); if (!r.ok) { const e = new Error('http'); e.status = r.status; throw e; } return await r.json(); } finally { clearTimeout(t); }
 }
 // Une connexion mobile peut rester figée : on abandonne vite, puis on réessaie.
-async function getJSON(u) { for (const ms of [6000, 9000]) try { return await getOnce(u, ms); } catch (e) { if (e.status) throw e; } return getOnce(u, 15000); }
+async function getJSON(u) { for (const ms of [4000, 6000]) try { return await getOnce(u, ms); } catch (e) { if (e.status) throw e; } return getOnce(u, 15000); }
 async function refresh(force) {
   if (!place) return openSearch();
   if (!force && data && data.rain !== undefined && Date.now() - data.at < 15 * 60000) return render();
@@ -231,15 +231,14 @@ async function refresh(force) {
     let chain = chainFor(p.lat, p.lon, p.cc), j;
     // Si un modèle est retiré du service, on retombe sur les modèles mondiaux.
     try { j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e) { if (e.status !== 400) throw e; try { chain = ['ecmwf_ifs', 'best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e2) { if (e2.status !== 400) throw e2; chain = ['best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } }
-    const ru = rainUrl(p.lat, p.lon, p.cc), [rain, air] = await Promise.all([
-      getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(() => null),
-      getJSON(airUrl(p.lat, p.lon)).catch(() => null)]);
-    if (id !== seq) return;
-    data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain), rain, air }; save('data', data); say(''); render();
-    import('./radar-point.js').then(m => m.nowcast(p.lat, p.lon)).then(rad => {
-      if (id !== seq || !rad || !data.rain) return;
-      data.rain = fuseRain(data.rain, rad, data.f.offset); save('data', data); if (!$('view').hidden) renderRain(localISO().slice(0, 16));
-    }).catch(() => {}); // sans radar, la phrase reste celle du modèle
+    data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain) }; save('data', data); say(''); render();
+    // Le reste arrive ensuite, sans bloquer l'affichage.
+    const done = part => { if (id !== seq) return; Object.assign(data, part); save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; };
+    getJSON(airUrl(p.lat, p.lon)).then(air => done({ air }), () => done({ air: null }));
+    const ru = rainUrl(p.lat, p.lon, p.cc);
+    const model = getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(() => null);
+    const rad = import('./radar-point.js').then(m => m.nowcast(p.lat, p.lon)).catch(() => null); // sans radar, la phrase reste celle du modèle
+    model.then(rain => { done({ rain }); return rad.then(r => { if (r && rain) done({ rain: fuseRain(rain, r, data.f.offset) }); }); });
   } catch (e) {
     if (id !== seq) return;
     say(e.status === 429 ? 'Trop de demandes pour le moment. Réessaie plus tard.' : data ? 'Pas de connexion. Voici les dernières prévisions reçues.' : 'Impossible de charger les prévisions. Vérifie ta connexion.', true); render();
