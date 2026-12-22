@@ -27,9 +27,13 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final long FRESH_MS = 20 * 60 * 1000;
@@ -60,6 +64,7 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 if (!HOST.equals(r.getUrl().getHost())) return null;
                 String path = r.getUrl().getPath() == null ? "" : r.getUrl().getPath().substring(1);
+                if (path.matches("e2/\\d{4}/FR_E2_\\d{4}-\\d\\d-\\d\\d\\.csv")) return measures(path.substring(3), r.getRequestHeaders().get("Range"));
                 try {
                     return new WebResourceResponse(mime(path), "utf-8", 200, "OK", Collections.singletonMap("Cache-Control", "no-cache"), getAssets().open(path));
                 } catch (IOException e) {
@@ -72,6 +77,24 @@ public class MainActivity extends Activity {
         // Versions up to 1.2 stored favourites under file://. They are carried over once.
         if (getPreferences(MODE_PRIVATE).getBoolean("migrated", false)) web.loadUrl(HOME);
         else web.loadUrl("file:///android_asset/migrate.html");
+    }
+
+    // The public station file has no CORS header, so the page reads slices of it through the app.
+    private static WebResourceResponse measures(String file, String range) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL("https://files.data.gouv.fr/ineris/lcsqa/concentrations-de-polluants-atmospheriques-reglementes/temps-reel/" + file).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(10000);
+            if (range != null) c.setRequestProperty("Range", range);
+            c.setRequestProperty("Accept-Encoding", "identity");
+            if (c.getResponseCode() != 206) { c.disconnect(); throw new IOException("status"); }
+            Map<String, String> h = new HashMap<>();
+            h.put("Content-Range", c.getHeaderField("Content-Range"));
+            h.put("Cache-Control", "no-store");
+            return new WebResourceResponse("text/csv", "utf-8", 206, "Partial Content", h, c.getInputStream());
+        } catch (IOException e) {
+            return new WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+        }
     }
 
     private static String mime(String p) {

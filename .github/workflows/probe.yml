@@ -4,10 +4,11 @@ permissions: { contents: write }
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: python tests/run.py
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: timeout 700 python tests/mf_e2e.py || true
+        env: { KEY: "${{ secrets.METEOFRANCE_PIAF_KEY }}" }
       - run: |
           git config user.name probe; git config user.email probe@users.noreply.github.com
           git add -f probe; git commit -m probe; git push origin HEAD:refs/heads/essais-resultats -f
