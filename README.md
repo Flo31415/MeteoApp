@@ -10,3 +10,5 @@ Appli Android météo épurée. Pour chaque lieu, elle utilise le modèle le plu
 Données : [Open-Meteo](https://open-meteo.com) (CC BY 4.0, usage non commercial) et les services météo nationaux.
 
 Carte : [OpenFreeMap](https://openfreemap.org), © OpenMapTiles, © OpenStreetMap. Bibliothèques : MapLibre GL JS (BSD-3) et `@openmeteo/weather-map-layer` (GPL-2.0, dans `assets/lib/om`).
+
+En France, avec une clé personnelle gratuite du [portail API de Météo-France](https://portail-api.meteofrance.fr) saisie dans l'appli : radar à 500 m et prévision de pluie PIAF sur 3 h (`app/src/main/assets/mf.js`, lecture HDF5 par jsfive). Aucune clé n'est stockée dans ce dépôt.

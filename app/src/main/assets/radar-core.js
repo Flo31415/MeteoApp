@@ -71,4 +71,4 @@ export function advect(src, N, v, C, k) {
   return out;
 }
 /* Images du plus ancien au plus récent -> champ de vitesse */
-export function flowOf(grids, N) { const M = 256, r = grids.slice(-5).map(g => shrink(g, N, N / M)), f = []; for (let i = 1; i < r.length; i++) f.push(motion(r[i - 1], r[i], M)); return { v: blend(f, M / CELL), C: M / CELL }; }
+export function flowOf(grids, N, M = 256) { const r = grids.slice(-5).map(g => shrink(g, N, N / M)), f = []; for (let i = 1; i < r.length; i++) f.push(motion(r[i - 1], r[i], M)); return { v: blend(f, M / CELL), C: M / CELL }; }

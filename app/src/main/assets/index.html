@@ -60,6 +60,7 @@ section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hi
 #rkind{color:var(--soft);font-size:14px;min-height:20px}#rnote{color:var(--soft);font-size:13px}#rnote:empty{display:none}
 .zones{display:flex;margin:0 8px 12px 56px;color:var(--soft);font-size:12px;gap:3px}.zones span{border-top:4px solid;padding-top:3px;overflow:hidden;white-space:nowrap}.zones span:nth-child(1){border-color:var(--rain)}.zones span:nth-child(2){border-color:var(--hot)}.zones span:nth-child(3){border-color:var(--cloud)}
 #rctl{flex:none;width:100%;padding:10px 16px 18px}.play{display:flex;align-items:center;gap:8px}.play input{height:44px;border:0;accent-color:var(--rain)}#rtime{font-weight:500}
+#key label{display:block;margin:20px 0 0;font-size:14px;color:var(--soft)}#key input{width:100%}#kmsg{min-height:24px;margin:8px 0}.main{width:100%;height:48px;border-radius:24px;background:var(--rain);color:var(--bg);font-weight:500;text-align:center}.main:disabled{opacity:.6}
 .leg{display:flex;align-items:center;gap:10px;color:var(--soft);font-size:13px}.leg i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#CFC9B8,#3FB6E8,#00699B,#FFE000,#FF7A00,#D00000)}
 .sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:2}
 .bar{display:flex;align-items:center;gap:8px;height:64px}
@@ -98,10 +99,19 @@ a{color:var(--rain)}[hidden]{display:none!important}
   <div class="bar"><button class="ic" data-close aria-label="Retour"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button></div>
   <div id="mbody"></div>
 </div></div>
+<div class="sheet" id="key" hidden><div>
+  <div class="bar"><button class="ic" data-close aria-label="Retour"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button></div>
+  <h2>Radar Météo-France</h2>
+  <p>Avec ta clé gratuite, l'appli affiche en France le radar à 500 m et la prévision de pluie de Météo-France sur 3 heures.</p>
+  <label for="kval">Clé (token)</label><input id="kval" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Colle ta clé ici">
+  <div id="kmsg" role="status"></div>
+  <button id="ksave" class="main">Vérifier et enregistrer</button><button id="kdel" class="link" hidden>Supprimer la clé de l'appli</button>
+  <p>La clé est enregistrée dans l'appli et envoyée seulement à Météo-France. Pour en créer une : <a href="https://portail-api.meteofrance.fr">portail-api.meteofrance.fr</a>, en t'abonnant à « Données Radar » et à la prévision immédiate des précipitations (PIAF).</p>
+</div></div>
 <div class="sheet" id="radar" hidden>
   <div class="bar"><button class="ic" data-close aria-label="Retour"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button><span>Radar de pluie</span></div>
   <div id="map"></div>
-  <div id="rctl"><div id="rtime" role="status"></div><div id="rkind"></div><div class="play"><button class="ic" id="rplay" aria-label="Lire"></button><input type="range" id="rpos" min="0" max="0" value="0" aria-label="Heure de l'image"></div><div class="zones" id="rzones"></div><div id="rnote"></div><div class="leg">Faible<i></i>Forte</div></div>
+  <div id="rctl"><div id="rtime" role="status"></div><div id="rkind"></div><div class="play"><button class="ic" id="rplay" aria-label="Lire"></button><input type="range" id="rpos" min="0" max="0" value="0" aria-label="Heure de l'image"></div><div class="zones" id="rzones"></div><div id="rnote"></div><button id="roffer" class="link" hidden>Radar plus précis avec Météo-France</button><div class="leg">Faible<i></i>Forte</div></div>
 </div>
 <script src="models.js"></script>
 <script>
@@ -238,7 +248,12 @@ async function refresh(force) {
     const ru = rainUrl(p.lat, p.lon, p.cc);
     const model = getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(() => null);
     const rad = import('./radar-point.js').then(m => m.nowcast(p.lat, p.lon)).catch(() => null); // sans radar, la phrase reste celle du modèle
-    model.then(rain => { done({ rain }); return rad.then(r => { if (r && rain) done({ rain: fuseRain(rain, r, data.f.offset) }); }); });
+    const near = import('./mf.js').then(F => F.getKey() && F.inside(p.lat, p.lon) ? F.point(p.lat, p.lon) : null).catch(() => null); // PIAF, avec une clé en France
+    model.then(async rain => {
+      done({ rain }); const pts = await near, off = data.f.offset; if (id !== seq) return;
+      if (pts && pts.length) return done({ rain: joinRain(rain, pts, off) });
+      const r = await rad; if (r && rain) done({ rain: fuseRain(rain, r, off) });
+    });
   } catch (e) {
     if (id !== seq) return;
     say(e.status === 429 ? 'Trop de demandes pour le moment. Réessaie plus tard.' : data ? 'Pas de connexion. Voici les dernières prévisions reçues.' : 'Impossible de charger les prévisions. Vérifie ta connexion.', true); render();
@@ -310,7 +325,7 @@ function openModels() {
   const now = localISO().slice(0, 13) + ':00', hs = data.f.hours.filter(h => h.time >= now);
   const when = s => { const d = t => dayName(t.slice(0, 10), true) + ' à ' + hh(t); return s.from === now ? `Jusqu'à ${d(s.to)}` : `De ${d(s.from)} à ${d(s.to)}`.replace(/^De ([^à]+à \d+ h) à /, 'Du $1 au '); };
   const list = k => segments(hs, k).map(s => { const m = MODELS[s.model]; return `<div class="seg">${esc(m[0])} · ${m[2] === 'variable' ? 'maille variable' : 'maille de ' + m[2]}<small>${esc(m[1])}</small><small>${when(s)}</small></div>`; }).join('');
-  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><h3>Pluie des prochaines heures</h3><p>${data.rain && data.rain.length ? (data.rain.some(s => s.m === 'radar') ? 'Radar prolongé pendant la première heure, puis ' : '') + esc(RAIN15[data.rain[data.rain.length - 1].m]) + ", par quart d'heure." : 'Indisponible.'} Une averse qui se forme sur place peut échapper à la prévision.</p><h3>Qualité de l'air</h3><p>Indice européen horaire, modèle CAMS de Copernicus (maille d'environ 11 km en Europe). Il ne voit pas la pollution d'une rue précise.</p><h3>Sources</h3><p><a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0), services météo nationaux, CAMS ENSEMBLE, <a href="https://www.rainviewer.com/">Rain Viewer</a>, <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p>`;
+  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><h3>Pluie des prochaines heures</h3><p>${data.rain && data.rain.length ? (data.rain.some(s => s.m === 'piaf') ? 'PIAF de Météo-France pendant 3 heures, puis ' : data.rain.some(s => s.m === 'radar') ? 'Radar prolongé pendant la première heure, puis ' : '') + esc(RAIN15[data.rain[data.rain.length - 1].m]) + ", par quart d'heure." : 'Indisponible.'} Une averse qui se forme sur place peut échapper à la prévision.</p><p><button class="link" data-key>Clé Météo-France</button></p><h3>Qualité de l'air</h3><p>Indice européen horaire, modèle CAMS de Copernicus (maille d'environ 11 km en Europe). Il ne voit pas la pollution d'une rue précise.</p><h3>Sources</h3><p><a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0), services météo nationaux, CAMS ENSEMBLE, <a href="https://www.rainviewer.com/">Rain Viewer</a>, <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p>`;
   openSheet('models');
 }
 
@@ -320,8 +335,21 @@ let radar = null;
 const radarUI = {
   time: $('rtime'), kind: $('rkind'), note: $('rnote'), play: $('rplay'), pos: $('rpos'), hidden: () => $('radar').hidden,
   playing: on => { $('rplay').innerHTML = on ? ICO.pause : ICO.play; $('rplay').setAttribute('aria-label', on ? 'Pause' : 'Lire'); },
-  zones: (a, b, c) => { $('rzones').innerHTML = [[a, 'Radar'], [b, 'Prolongé'], [c, 'Modèle']].filter(x => x[0]).map(x => `<span style="flex:${x[0]}">${x[1]}</span>`).join(''); }
+  offer: on => { $('roffer').hidden = !on; },
+  zones: (a, b, c, mf) => { $('rzones').innerHTML = [[a, 'Radar'], [b, mf ? 'Météo-France' : 'Prolongé'], [c, 'Modèle']].filter(x => x[0]).map(x => `<span style="flex:${x[0]}">${x[1]}</span>`).join(''); }
 };
+async function openKey() {
+  const F = await import('./mf.js'); openSheet('key'); $('kval').value = ''; $('kmsg').textContent = F.getKey() ? 'Une clé est déjà enregistrée.' : ''; $('kdel').hidden = !F.getKey();
+}
+$('ksave').onclick = async () => {
+  const F = await import('./mf.js'), k = F.cleanKey($('kval').value); if (k.length < 20) { $('kmsg').textContent = 'Colle la clé complète : elle est très longue.'; return; }
+  $('ksave').disabled = true; $('kmsg').textContent = 'Vérification…';
+  try { await F.checkKey(k); F.setKey(k); $('kval').value = ''; if (!$('key').hidden) { closeSheets(); refresh(true); openRadar(); } }
+  catch (e) { $('kmsg').textContent = e.status === 401 || e.status === 500 ? 'Météo-France refuse cette clé. Vérifie que tu as copié le token entier et qu\'il n\'a pas expiré. Si elle est bonne, réessaie dans quelques minutes.' : e.status === 403 ? 'Clé valable, mais sans accès à PIAF : abonne-toi à cette API, puis génère une nouvelle clé.' : 'Météo-France ne répond pas. Réessaie dans un instant.'; }
+  $('ksave').disabled = false;
+};
+$('kdel').onclick = async () => { (await import('./mf.js')).setKey(''); $('kdel').hidden = true; $('kmsg').textContent = 'Clé supprimée.'; refresh(true); };
+$('roffer').onclick = openKey;
 async function openRadar() {
   openSheet('radar'); radarUI.playing(false); $('rtime').textContent = 'Chargement du radar…'; $('rkind').textContent = '';
   try {
@@ -332,7 +360,7 @@ async function openRadar() {
 }
 
 /* ---- Actions ---- */
-$('rain').onclick = e => { if (e.target.closest('[data-radar]')) openRadar(); }; $('place').onclick = openSearch; $('model').onclick = openModels; $('upd').onclick = () => refresh(true);
+$('rain').onclick = e => { if (e.target.closest('[data-radar]')) openRadar(); }; $('mbody').onclick = e => { if (e.target.closest('[data-key]')) openKey(); }; $('place').onclick = openSearch; $('model').onclick = openModels; $('upd').onclick = () => refresh(true);
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
 document.querySelector('.tabs').onclick = e => { const k = e.target.dataset.k; if (k) { const x = $('hours').scrollLeft; tab = k; render(); $('hours').scrollLeft = x; } };
 $('days').onclick = e => { const b = e.target.closest('.day'); if (b) { openDay = openDay === b.dataset.d ? null : b.dataset.d; render(); } };
