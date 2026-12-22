@@ -2,7 +2,7 @@
    Chaque liste va du modèle le plus fin au plus large. Un modèle qui ne couvre pas
    le lieu ou l'échéance renvoie null : on passe alors au suivant. */
 const MODELS = {
-  meteofrance_arome_france_hd: ['AROME HD', 'Météo-France', '1,3 km'],
+  meteofrance_arome_france_hd: ['AROME HD', 'Météo-France', '1,5 km'],
   meteofrance_arome_france: ['AROME', 'Météo-France', '2,5 km'],
   meteofrance_arpege_europe: ['ARPEGE', 'Météo-France', '11 km'],
   ecmwf_ifs: ['IFS', 'ECMWF, centre européen', '9 km'],

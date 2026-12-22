@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Météo</title>
+<style>
+:root{--top:#CFE3F7;--bg:#F1F6FB;--card:#fff;--ink:#17202B;--soft:#536071;--line:#E3EAF1;--rain:#1F6FC4;--hot:#D9730D;--cloud:#A9B7C6;--cloud2:#8796A7;--moon:#7C8DB5}
+:root.dark{--top:#1B2A40;--bg:#10151D;--card:#1A212C;--ink:#EAF0F7;--soft:#A3B0C0;--line:#2A3442;--rain:#7DB8F5;--hot:#FFB45C;--cloud:#8D9DB0;--cloud2:#6A7A8D;--moon:#C9D4F0}
+:root[data-sky=gris]{--top:#D5DDE5}:root.dark[data-sky=gris]{--top:#232C38}
+:root[data-sky=pluie]{--top:#BFD0E0}:root.dark[data-sky=pluie]{--top:#1C2B3B}
+:root[data-sky=nuit]{--top:#C9D2EA}:root.dark[data-sky=nuit]{--top:#161E38}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font:16px/1.4 Roboto,system-ui,sans-serif;background:linear-gradient(var(--top),var(--bg) 460px) no-repeat;min-height:100vh}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--rain);outline-offset:2px}
+main,.sheet>div{max-width:560px;margin:0 auto;padding:0 16px 32px}
+svg{display:block}
+header{display:flex;align-items:center;height:64px}
+#place{display:flex;align-items:center;gap:10px;min-height:48px;font-size:20px;flex:1}
+#place span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.now{display:flex;align-items:center;justify-content:space-between;padding:12px 4px 0}
+#temp{font-size:92px;line-height:1;font-weight:300;letter-spacing:-3px}
+#cond{font-size:20px;padding:6px 4px 0}
+#sub{color:var(--soft);padding:2px 4px 0}
+#model{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:4px 0 8px 4px;color:var(--soft);font-size:14px}
+#msg{background:var(--card);border-radius:16px;padding:14px 16px;margin:8px 0 12px}
+#msg button{color:var(--rain);font-weight:500;min-height:44px;display:block}
+section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hidden}
+.tabs{display:flex;gap:4px;padding:12px 12px 0}
+.tabs button{padding:0 14px;height:40px;border-radius:20px;color:var(--soft);font-size:14px}
+.tabs button[aria-selected=true]{background:var(--line);color:var(--ink);font-weight:500}
+.strip{overflow-x:auto;scrollbar-width:none;padding:0 8px 14px}.strip::-webkit-scrollbar{display:none}
+.strip>div{position:relative;display:flex;width:max-content}
+.h{width:56px;text-align:center;font-size:13px;color:var(--soft);display:flex;flex-direction:column;align-items:center}
+.h .plot{height:84px;width:100%}.h .pr{height:18px;color:var(--rain);font-weight:500}.h svg{margin:4px 0}
+.curve{position:absolute;left:0;top:0;pointer-events:none}
+.curve text{fill:var(--ink);font-size:15px;font-weight:500;text-anchor:middle}
+.day{display:grid;grid-template-columns:1fr 52px 36px 88px;align-items:center;width:100%;padding:0 20px;min-height:56px}
+.day+.strip{border-top:0}
+.dwrap+.dwrap{border-top:1px solid var(--line)}
+.day .pr{color:var(--rain);font-size:13px;font-weight:500;text-align:right;padding-right:8px}
+.day .tt{text-align:right;font-variant-numeric:tabular-nums}.day .tt i{font-style:normal;color:var(--soft);display:inline-block;width:42px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;padding:20px}
+.grid small{display:block;color:var(--soft);font-size:14px}.grid b{font-size:22px;font-weight:400}.grid em{display:block;font-style:normal;color:var(--soft);font-size:14px}
+#upd{color:var(--soft);font-size:13px;text-align:center;width:100%;min-height:44px}
+.sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:2}
+.bar{display:flex;align-items:center;gap:8px;height:64px}
+.ic{width:48px;height:48px;display:grid;place-items:center;flex:none;margin-left:-12px}
+input{font:inherit;font-size:18px;color:inherit;flex:1;height:48px;border:0;border-bottom:2px solid var(--line);background:none;border-radius:0;padding:0}
+input:focus{outline:0;border-color:var(--rain)}input::placeholder{color:var(--soft)}
+.row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.row>button:first-child{flex:1;min-height:60px;display:flex;align-items:center;gap:14px}
+.row small{display:block;color:var(--soft)}.row .ic{margin:0 -12px 0 0;color:var(--soft)}
+h2{font-size:22px;font-weight:400;margin:8px 0 4px}h3{font-size:16px;font-weight:500;margin:24px 0 4px}
+.sheet p{color:var(--soft);margin:4px 0}.seg{padding:12px 0;border-bottom:1px solid var(--line)}.seg small{display:block;color:var(--soft);font-size:14px}
+a{color:var(--rain)}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><button id="place" aria-label="Changer de lieu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span id="pname">Météo</span></button></header>
+  <div id="msg" role="status" hidden></div>
+  <div id="view" hidden>
+    <div class="now"><div id="temp"></div><div id="big"></div></div>
+    <div id="cond"></div><div id="sub"></div>
+    <button id="model"></button>
+    <section><div class="tabs" role="tablist"><button role="tab" data-k="t">Température</button><button role="tab" data-k="mm">Pluie (mm)</button><button role="tab" data-k="wind">Vent (km/h)</button></div><div class="strip" id="hours"></div></section>
+    <section id="days"></section>
+    <section class="grid" id="info"></section>
+    <button id="upd"></button>
+  </div>
+</main>
+<div class="sheet" id="search" hidden><div>
+  <div class="bar"><button class="ic" data-close aria-label="Retour"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button><input id="q" placeholder="Rechercher une ville" autocomplete="off" enterkeyhint="search"></div>
+  <div id="list"></div>
+</div></div>
+<div class="sheet" id="models" hidden><div>
+  <div class="bar"><button class="ic" data-close aria-label="Retour"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button></div>
+  <div id="mbody"></div>
+</div></div>
+<script src="models.js"></script>
+<script>
+const $ = i => document.getElementById(i), N = window.AndroidApp;
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const fr = (x, d = 0) => x.toLocaleString('fr-FR', { maximumFractionDigits: d }), deg = x => (Math.round(x) || 0) + '°';
+let place = load('place', null), saved = load('saved', []), data = null, tab = 't', openDay = null, seq = 0, locating = false;
+
+/* ---- Icônes ---- */
+const SUN = (x, y, r) => `<g fill="#F7B21B" stroke="#F7B21B" stroke-width="2.6" stroke-linecap="round"><circle cx="${x}" cy="${y}" r="${r}" stroke="none"/>${[...Array(8)].map((_, i) => { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); return `<path d="M${x + c * (r + 4)} ${y + s * (r + 4)}L${x + c * (r + 7.5)} ${y + s * (r + 7.5)}"/>`; }).join('')}</g>`;
+const MOON = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" fill="var(--moon)" d="M4-13A13 13 0 1 0 13 5 10.5 10.5 0 0 1 4-13z"/>`;
+const CLOUD = (dy, c) => `<path transform="translate(0 ${dy})" fill="var(--${c})" d="M15 38a9 9 0 0 1-.6-18A12.5 12.5 0 0 1 38 22.5 8 8 0 0 1 37 38z"/>`;
+function icon(code, day, size) {
+  const star = (x, y, r) => day ? SUN(x, y, r) : MOON(x, y, r / 11), drop = x => `<path d="M${x} 37l-2.5 7" stroke="var(--rain)" stroke-width="3" stroke-linecap="round"/>`, flake = (x, y) => `<circle cx="${x}" cy="${y}" r="2.3" fill="var(--rain)"/>`;
+  let s;
+  if (code === 0) s = star(24, 24, 11);
+  else if (code === 1) s = star(22, 21, 10) + `<g transform="translate(20 22) scale(.55)">${CLOUD(0, 'cloud')}</g>`;
+  else if (code === 2) s = star(32, 16, 8) + CLOUD(3, 'cloud');
+  else if (code === 3) s = `<g transform="translate(13 -3) scale(.75)">${CLOUD(0, 'cloud2')}</g>` + CLOUD(3, 'cloud');
+  else if (code <= 48) s = CLOUD(-7, 'cloud') + '<path d="M9 37h30M14 43h20" stroke="var(--cloud2)" stroke-width="3" stroke-linecap="round"/>';
+  else {
+    const snow = (code >= 71 && code <= 77) || code === 85 || code === 86, ice = [56, 57, 66, 67].includes(code), heavy = [55, 63, 65, 73, 75, 81, 82, 86].includes(code);
+    s = (code >= 80 && code <= 86 ? star(33, 13, 7) : '') + CLOUD(-5, code >= 95 || heavy ? 'cloud2' : 'cloud');
+    s += code >= 95 ? '<path d="M26 29l-7 9h6l-3 8 9-11h-6l4-6z" fill="#F7B21B"/>' + drop(14) + drop(37) : snow ? flake(17, 38) + flake(26, 38) + flake(35, 38) + flake(21, 44) + flake(30, 44) : ice ? drop(18) + flake(26, 41) + drop(35) : code <= 51 ? drop(26) : heavy ? drop(16) + drop(24) + drop(32) + drop(39) : drop(20) + drop(31);
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">${s}</svg>`;
+}
+const LABEL = { 0: 'Ciel dégagé', 1: 'Plutôt dégagé', 2: 'Partiellement nuageux', 3: 'Couvert', 45: 'Brouillard', 48: 'Brouillard givrant', 51: 'Bruine légère', 53: 'Bruine', 55: 'Bruine dense', 56: 'Bruine verglaçante', 57: 'Bruine verglaçante', 61: 'Pluie faible', 63: 'Pluie', 65: 'Forte pluie', 66: 'Pluie verglaçante', 67: 'Pluie verglaçante', 71: 'Neige faible', 73: 'Neige', 75: 'Forte neige', 77: 'Neige en grains', 80: 'Averses', 81: 'Averses', 82: 'Fortes averses', 85: 'Averses de neige', 86: 'Fortes averses de neige', 95: 'Orage', 96: 'Orage et grêle', 99: 'Orage et forte grêle' };
+
+/* ---- Heure du lieu ---- */
+const localISO = () => new Date(Date.now() + data.f.offset * 1000).toISOString();
+const dayName = (d, long) => new Date(d + 'T12:00Z').toLocaleDateString('fr-FR', { weekday: long ? 'long' : 'short', day: 'numeric', timeZone: 'UTC' });
+const cap = s => s[0].toUpperCase() + s.slice(1), hh = t => +t.slice(11, 13) + ' h', hm = t => t ? +t.slice(11, 13) + ' h ' + t.slice(14, 16) : '–';
+
+/* ---- Rendu ---- */
+function strip(hours, k, nowFirst) {
+  const W = 56, y0 = 30, ts = hours.map(h => h.t), lo = Math.min(...ts), span = Math.max(4, Math.max(...ts) - lo), Y = t => y0 + 28 + 38 * (1 - (t - lo) / span) - 4;
+  const top = Math.max(1.5, ...hours.map(h => h.mm));
+  let over = '';
+  if (k === 't') {
+    const p = hours.map((h, i) => [i * W + W / 2, Y(h.t)]);
+    const d = p.map((q, i) => i ? `C${p[i - 1][0] + W / 2} ${p[i - 1][1]} ${q[0] - W / 2} ${q[1]} ${q[0]} ${q[1]}` : `M${q}`).join('');
+    over = `<svg class="curve" width="${W * hours.length}" height="110"><path d="${d}" fill="none" stroke="var(--hot)" stroke-width="2.5" stroke-linecap="round"/>${p.map((q, i) => `<text x="${q[0]}" y="${q[1] - 10}">${deg(hours[i].t)}</text>`).join('')}</svg>`;
+  } else if (k === 'mm') over = `<svg class="curve" width="${W * hours.length}" height="110">${hours.map((h, i) => { const b = h.mm / top * 46; return `<rect x="${i * W + 14}" y="${100 - b}" width="28" height="${b}" rx="4" fill="var(--rain)"/><text x="${i * W + 28}" y="${92 - b}">${h.mm ? h.mm < .1 ? '<0,1' : fr(h.mm, 1) : '0'}</text>`; }).join('')}</svg>`;
+  else over = `<svg class="curve" width="${W * hours.length}" height="110">${hours.map((h, i) => h.wind === null ? '' : `<path transform="translate(${i * W + 28} 48) rotate(${h.dir + 180})" d="M0-11 7 9 0 5-7 9z" fill="var(--soft)"/><text x="${i * W + 28}" y="86">${fr(h.wind)}</text>`).join('')}</svg>`;
+  return `<div>${over}${hours.map((h, i) => `<div class="h"><div class="plot" style="height:112px"></div>${icon(h.code, h.day, 34)}<div class="pr">${h.prob >= 10 ? Math.round(h.prob / 5) * 5 + ' %' : ''}</div><div>${i === 0 && nowFirst ? 'Maint.' : h.time.endsWith('T00:00') && !nowFirst ? '0 h' : h.time.endsWith('T00:00') ? cap(dayName(h.time.slice(0, 10))) : hh(h.time)}</div></div>`).join('')}</div>`;
+}
+function render() {
+  $('pname').textContent = place ? place.name : 'Choisir un lieu';
+  if (!data) { $('view').hidden = true; applyTheme(); return; }
+  const f = data.f, now = localISO(), key = now.slice(0, 13) + ':00', i = f.hours.findIndex(h => h.time === key);
+  if (i < 0) { $('view').hidden = true; if ($('msg').hidden) say('Les prévisions enregistrées sont trop anciennes.', true); applyTheme(); return; }
+  $('view').hidden = false;
+  const h = f.hours[i], n = f.hours[i + 1] || h, a = +now.slice(14, 16) / 60, mix = v => h[v] + (n[v] - h[v]) * a, today = f.days.find(d => d.date === now.slice(0, 10)) || f.days[0];
+  $('temp').textContent = deg(mix('t')); $('big').innerHTML = icon(h.code, h.day, 104);
+  $('cond').textContent = LABEL[h.code] || '';
+  $('sub').textContent = `Ressenti ${deg(mix('feels'))} · Max. ${deg(today.max)} · Min. ${deg(today.min)}`;
+  const m = MODELS[h.mt];
+  $('model').innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.200v4M8 4.500v.6" stroke-linecap="round"/></svg>${esc(m[0])} · ${esc(m[1])}`;
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.k === tab));
+  $('hours').innerHTML = strip(f.hours.slice(i, i + 36), tab, true);
+  const days = f.days.filter(d => d.date >= now.slice(0, 10)).map(d => {
+    if (d.date !== now.slice(0, 10)) return d;
+    const s = summary(d.h.filter(x => x.time >= key)); return { ...d, code: s.code, prob: s.prob }; // seulement ce qui reste de la journée
+  });
+  $('days').innerHTML = days.map((d, x) => `<div class="dwrap"><button class="day" data-d="${d.date}" aria-expanded="${openDay === d.date}"><span>${x ? cap(dayName(d.date, true)) : "Aujourd'hui"}</span><span class="pr">${d.prob >= 10 ? Math.round(d.prob / 5) * 5 + ' %' : ''}</span>${icon(d.code, x > 0 || +now.slice(11, 13) < 18 || h.day, 34)}<span class="tt">${deg(d.max)}<i>${deg(d.min)}</i></span></button>${openDay === d.date ? `<div class="strip">${strip(d.h, tab, false)}</div>` : ''}</div>`).join('');
+  const dirs = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'], uv = today.uv;
+  const cells = [
+    ['Vent', h.wind === null ? '–' : fr(h.wind) + ' km/h', (h.dir === null ? '' : 'de ' + dirs[Math.round(h.dir / 45) % 8]).replace(/^de (est|ouest)/, "d'$1").replace(/^de (nord|sud)/, 'du $1')],
+    ['Rafales', h.gust === null ? '–' : fr(h.gust) + ' km/h', ''],
+    ["Pluie aujourd'hui", fr(today.mm, 1) + ' mm', ''], ['Humidité', h.hum === null ? '–' : fr(h.hum) + ' %', ''],
+    ['Indice UV max.', uv === null ? '–' : fr(uv), uv === null ? '' : uv < 2.5 ? 'Faible' : uv < 5.5 ? 'Modéré' : uv < 7.5 ? 'Élevé' : uv < 10.5 ? 'Très élevé' : 'Extrême'], ['Pression', h.hpa === null ? '–' : fr(h.hpa) + ' hPa', ''],
+    ['Lever du soleil', hm(today.sunrise), ''], ['Coucher du soleil', hm(today.sunset), '']];
+  $('info').innerHTML = cells.map(c => `<div><small>${c[0]}</small><b>${c[1]}</b>${c[2] ? `<em>${c[2]}</em>` : ''}</div>`).join('');
+  $('upd').style.textAlign = 'center'; $('upd').textContent = `Mis à jour à ${new Date(data.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · Actualiser`;
+  document.documentElement.dataset.sky = !h.day ? 'nuit' : h.code >= 51 ? 'pluie' : h.code >= 3 ? 'gris' : 'clair';
+  applyTheme();
+}
+function applyTheme() {
+  const dark = N ? N.isDark() : matchMedia('(prefers-color-scheme:dark)').matches, r = document.documentElement; r.classList.toggle('dark', dark);
+  const c = getComputedStyle(r), v = k => c.getPropertyValue(k).trim(), sheet = document.querySelector('.sheet:not([hidden])');
+  if (N) N.setBars(hex(v(sheet ? '--bg' : '--top')), hex(v('--bg')), dark);
+}
+const hex = c => c.length === 4 ? '#' + [...c.slice(1)].map(x => x + x).join('') : c;
+function say(t, retry) {
+  $('msg').hidden = !t; $('msg').textContent = t || '';
+  if (retry) { const b = document.createElement('button'); b.textContent = 'Réessayer'; b.onclick = () => refresh(true); $('msg').append(b); }
+}
+
+/* ---- Données ---- */
+async function getJSON(u) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
+  try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) { const e = new Error('http'); e.status = r.status; throw e; } return await r.json(); } finally { clearTimeout(t); }
+}
+async function refresh(force) {
+  if (!place) return openSearch();
+  if (!force && data && Date.now() - data.at < 15 * 60000) return render();
+  const id = ++seq, p = place; $('upd').textContent = 'Actualisation…'; if (!data) say('Chargement des prévisions…');
+  try {
+    let chain = chainFor(p.lat, p.lon, p.cc), j;
+    // Si un modèle est retiré du service, on retombe sur les modèles mondiaux.
+    try { j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e) { if (e.status !== 400) throw e; try { chain = ['ecmwf_ifs', 'best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e2) { if (e2.status !== 400) throw e2; chain = ['best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } }
+    if (id !== seq) return;
+    data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain) }; save('data', data); say(''); render();
+  } catch (e) {
+    if (id !== seq) return;
+    say(e.status === 429 ? 'Trop de demandes pour le moment. Réessaie plus tard.' : data ? 'Pas de connexion. Voici les dernières prévisions reçues.' : 'Impossible de charger les prévisions. Vérifie ta connexion.', true); render();
+  }
+}
+const keyOf = p => (+p.lat).toFixed(3) + ',' + (+p.lon).toFixed(3);
+function setPlace(p) {
+  const same = place && keyOf(place) === keyOf(p); place = p; save('place', p);
+  if (!same) { data = null; openDay = null; }
+  if (!p.here) { saved = [p, ...saved.filter(s => keyOf(s) !== keyOf(p))].slice(0, 12); save('saved', saved); }
+  closeSheets(); render(); refresh(!same);
+}
+function locate() {
+  locating = true; closeSheets(); say('Recherche de ta position…');
+  if (N) N.locate();
+  else if (navigator.geolocation) navigator.geolocation.getCurrentPosition(g => onLocation(g.coords.latitude, g.coords.longitude, '', ''), () => onLocationError('permission'));
+  else onLocationError('off');
+}
+function onLocation(lat, lon, name, cc) { if (!locating) return; locating = false; say(''); setPlace({ lat, lon, name: name || 'Ma position', cc, here: true }); }
+function onLocationError(why) {
+  if (!locating) return; locating = false;
+  say(why === 'permission' ? "L'accès à la position est refusé. Choisis une ville, ou autorise la position dans les réglages Android." : 'Position introuvable. Active la localisation du téléphone, ou choisis une ville.');
+  if (!place) openSearch(); else refresh();
+}
+
+/* ---- Recherche ---- */
+let results = [], timer, qseq = 0;
+const PIN = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--rain)" stroke-width="2"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="var(--rain)"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
+function openSheet(id) { closeSheets(); $(id).hidden = false; $(id).scrollTop = 0; document.body.style.overflow = 'hidden'; applyTheme(); }
+function closeSheets() { document.querySelectorAll('.sheet').forEach(s => s.hidden = true); document.body.style.overflow = ''; document.activeElement?.blur(); applyTheme(); }
+function openSearch() { openSheet('search'); $('q').value = ''; showSaved(); if (place) $('q').focus(); }
+function rows(list, del) { return list.map((p, i) => `<div class="row"><button data-i="${i}"><span>${esc(p.name)}<small>${esc(p.sub || '')}</small></span></button>${del ? `<button class="ic" data-del="${i}" aria-label="Retirer ${esc(p.name)}"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg></button>` : ''}</div>`).join(''); }
+function showSaved() { results = saved; $('list').innerHTML = `<div class="row"><button data-here>${PIN}<span>Ma position</span></button></div>` + rows(saved, true); }
+$('q').oninput = () => {
+  clearTimeout(timer); const q = $('q').value.trim(), id = ++qseq; if (q.length < 2) return showSaved();
+  timer = setTimeout(async () => {
+    try {
+      const j = await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=10&language=fr&name=' + encodeURIComponent(q)); if (id !== qseq) return;
+      results = (j.results || []).map(r => ({ name: r.name, sub: [r.admin2 && r.admin2 !== r.name ? r.admin2 : r.admin1, r.country].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude, cc: r.country_code || '' }));
+      $('list').innerHTML = results.length ? rows(results) : '<p>Aucun lieu trouvé.</p>';
+    } catch { if (id === qseq) $('list').innerHTML = '<p>Recherche impossible. Vérifie ta connexion.</p>'; }
+  }, 250);
+};
+$('q').onkeydown = e => { if (e.key === 'Enter') $('q').blur(); };
+$('list').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if ('here' in b.dataset) return locate();
+  if (b.dataset.del) { saved.splice(+b.dataset.del, 1); save('saved', saved); return showSaved(); }
+  setPlace(results[+b.dataset.i]);
+};
+
+/* ---- Modèles utilisés ---- */
+function openModels() {
+  const now = localISO().slice(0, 13) + ':00', hs = data.f.hours.filter(h => h.time >= now);
+  const when = s => { const d = t => dayName(t.slice(0, 10), true) + ' à ' + hh(t); return s.from === now ? `Jusqu'à ${d(s.to)}` : `De ${d(s.from)} à ${d(s.to)}`.replace(/^De ([^à]+à \d+ h) à /, 'Du $1 au '); };
+  const list = k => segments(hs, k).map(s => { const m = MODELS[s.model]; return `<div class="seg">${esc(m[0])} · ${m[2] === 'variable' ? 'maille variable' : 'maille de ' + m[2]}<small>${esc(m[1])}</small><small>${when(s)}</small></div>`; }).join('');
+  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><p>Données : <a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0) et services météo nationaux.</p>`;
+  openSheet('models');
+}
+
+/* ---- Actions ---- */
+$('place').onclick = openSearch; $('model').onclick = openModels; $('upd').onclick = () => refresh(true);
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
+document.querySelector('.tabs').onclick = e => { const k = e.target.dataset.k; if (k) { const x = $('hours').scrollLeft; tab = k; render(); $('hours').scrollLeft = x; } };
+$('days').onclick = e => { const b = e.target.closest('.day'); if (b) { openDay = openDay === b.dataset.d ? null : b.dataset.d; render(); } };
+function goBack() { if (document.querySelector('.sheet:not([hidden])')) { closeSheets(); return true; } if (openDay) { openDay = null; render(); return true; } return false; }
+let started = false;
+function onAppResume() { if (!started || locating) return; if (place && place.here && data && Date.now() - data.at > 15 * 60000) { locate(); render(); } else if (place) refresh(); }
+data = load('data', null); if (data && (!place || data.key !== keyOf(place))) data = null;
+started = true; render();
+if (!place || place.here) locate(); else refresh();
+setInterval(() => { if (data && !document.hidden && !document.querySelector('.sheet:not([hidden])') && !openDay) { const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; } }, 60000);
+</script>
+</body>
+</html>
