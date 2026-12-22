@@ -13,21 +13,28 @@ def show(n, r, c=300):
     s, h, b, t = r; ty = h.get('content-type') or ''
     L(n, s, ty, len(b), f'{t}s', {k: v for k, v in h.items() if k.startswith('access-control') or 'limit' in k or k in ('content-disposition', 'content-encoding')}, b[:c].decode('utf8', 'replace') if any(x in ty for x in ('json', 'xml', 'text')) or s != 200 else '')
 P = 'https://api.meteofrance.fr/pro/piaf/1.0/wcs/MF-NWP-HIGHRES-PIAF-001-FRANCE-WCS'; R = 'https://public-api.meteofrance.fr/public/DPRadar/v1/mosaiques/METROPOLE/observations'
-pre = {'Access-Control-Request-Method': 'GET', 'Access-Control-Request-Headers': 'apikey'}
-show('OPTIONS piaf', get(P + '/GetCapabilities?service=WCS&version=2.0.1&language=eng', 'OPTIONS', False, pre)); show('OPTIONS radar', get(R, 'OPTIONS', False, pre))
-r = get(R); show('radar obs', r, 1200)
-for o in ('LAME_D_EAU', 'REFLECTIVITE'): show(o, get(R + '/' + o), 1500); time.sleep(1)
-for o, m in (('LAME_D_EAU', 500), ('LAME_D_EAU', 1000), ('REFLECTIVITE', 1000)):
-    r = get(f'{R}/{o}/produit?maille={m}'); show(f'{o} {m}', r); time.sleep(1)
-    if r[0] == 200: open(f'probe/{o}_{m}.bin', 'wb').write(r[2])
-r = get(P + '/GetCapabilities?service=WCS&version=2.0.1&language=eng'); show('piaf caps', r, 200); x = r[2].decode('utf8', 'replace')
-ids = re.findall(r'<wcs:CoverageId>([^<]+)', x); L(len(ids), sorted({re.sub(r'___.*?Z', '___RUN', i) for i in ids})); runs = sorted({m for i in ids for m in re.findall(r'___(\d{4}-\d\d-\d\dT\d\d\.\d\d\.\d\dZ)', i)}); L('runs', len(runs), runs[:2], runs[-3:], 'now', D.datetime.utcnow())
-if ids:
-    F = 'TOTAL_PRECIPITATION_RATE__GROUND_OR_WATER_SURFACE'; run = runs[-2]; t0 = D.datetime.strptime(run, '%Y-%m-%dT%H.%M.%SZ'); cid = f'{F}___{run}_PT5M'
-    show('describe', get(f'{P}/DescribeCoverage?service=WCS&version=2.0.1&coverageid={cid}'), 2500)
-    for k in (1, 6, 12, 24, 39):
-        iso = (t0 + D.timedelta(minutes=5 * k)).strftime('%Y-%m-%dT%H:%M:%SZ')
-        r = get(f'{P}/GetCoverage?service=WCS&version=2.0.1&coverageid={cid}&subset=time({iso})&subset=lat(41,51.5)&subset=long(-5.5,10)&format=image/tiff'); show(f'piaf +{k*5}', r)
-        if r[0] == 200: open(f'probe/piaf_{k}.tif', 'wb').write(r[2])
-    r = get(f'{P}/GetCoverage?service=WCS&version=2.0.1&coverageid={cid}&subset=time({iso})&subset=lat(43,46)&subset=long(-3,2)&format=image/tiff'); show('piaf petit', r)
+
+import gzip, zlib
+now = D.datetime.utcnow() - D.timedelta(minutes=16); now -= D.timedelta(minutes=now.minute % 5, seconds=now.second); F = 'TOTAL_PRECIPITATION_RATE__GROUND_OR_WATER_SURFACE'
+cid = lambda t: f"{F}___{t.strftime('%Y-%m-%dT%H.%M.%SZ')}_PT5M"; iso = lambda t: t.strftime('%Y-%m-%dT%H:%M:%SZ')
+box = '&subset=lat(42.5,46.5)&subset=long(-3.5,2.5)'; base = f'{P}/GetCoverage?service=WCS&version=2.0.1&coverageid={cid(now)}'
+def one(n, q, ext=None, **k):
+    r = get(base + q, **k); show(n, (r[0], {a: b for a, b in r[1].items() if a in ('content-type', 'content-encoding')}, r[2], r[3])); time.sleep(.5)
+    if r[0] == 200 and ext: open('probe/' + ext, 'wb').write(r[2])
+    return r
+t = f'&subset=time({iso(now + D.timedelta(minutes=30))})'
+one('tiff', t + box + '&format=image/tiff', 'a.tif'); one('tiff gzip', t + box + '&format=image/tiff', extra={'Accept-Encoding': 'gzip, deflate, br'})
+one('tiff geotiff:compression', t + box + '&format=image/tiff&geotiff:compression=DEFLATE')
+one('grib', t + box + '&format=application/wmo-grib', 'a.grib2'); one('grib entier', t + '&format=application/wmo-grib', 'full.grib2')
+one('grib toutes échéances', box + '&format=application/wmo-grib', 'all.grib2')
+one('grib plage', f'&subset=time({iso(now + D.timedelta(minutes=5))},{iso(now + D.timedelta(minutes=60))})' + box + '&format=application/wmo-grib')
+one('netcdf', t + box + '&format=application/netcdf')
+for m in (4, 9, 14, 19, 24):
+    q = D.datetime.utcnow(); u = q.replace(minute=q.minute // 5 * 5, second=0, microsecond=0) - D.timedelta(minutes=m // 5 * 5)
+    r = get(f'{P}/GetCoverage?service=WCS&version=2.0.1&coverageid={cid(u)}&subset=time({iso(u + D.timedelta(minutes=5))}){box}&format=application/wmo-grib'); L('dispo run', iso(u), 'à', iso(q), r[0], len(r[2]), r[3])
+s0 = time.time(); c = 0
+for k in range(1, 26):
+    r = get(base + f'&subset=time({iso(now + D.timedelta(minutes=5*k))})' + box + '&format=application/wmo-grib'); c += r[0] == 200
+    if r[0] != 200: L('refus', k, r[0], r[2][:200])
+L('25 à la suite', c, 'ok', round(time.time() - s0, 1), 's')
 open('probe/report.txt', 'w').write('\n'.join(out))
