@@ -123,6 +123,37 @@ function segments(hours, key) {
   return out;
 }
 
+/* ---- Pluie sur 15 jours : les 51 scénarios du centre européen ---- */
+const longUrl = (lat, lon) => 'https://ensemble-api.open-meteo.com/v1/ensemble?latitude=' + (+lat).toFixed(4) + '&longitude=' + (+lon).toFixed(4) + '&daily=precipitation_sum&timezone=auto&forecast_days=15&models=ecmwf_ifs025';
+/* Garde l'essentiel : { time, mean, lo, hi, wet, sums } ; lo et hi encadrent 8 scénarios sur 10, wet = part des scénarios avec au moins 1 mm. */
+function digest(j) {
+  const D = j.daily, ks = Object.keys(D).filter(k => k !== 'time'), q = (v, p) => { v = [...v].sort((a, b) => a - b); const x = p * (v.length - 1), i = Math.floor(x); return v[i] + ((v[i + 1] ?? v[i]) - v[i]) * (x - i); }, o = { time: [], mean: [], lo: [], hi: [], wet: [], sum: null }, tot = ks.map(() => 0);
+  D.time.forEach((t, i) => {
+    const v = ks.map(k => D[k][i]); if (v.some(x => x === null)) return; const w = v.map(x => Math.max(0, x));
+    if (o.time.length) w.forEach((x, k) => tot[k] += x); // le total des scénarios commence demain
+    o.time.push(t); o.mean.push(w.reduce((a, b) => a + b, 0) / w.length); o.lo.push(q(w, .1)); o.hi.push(q(w, .9)); o.wet.push(w.filter(x => x >= 1).length / w.length);
+  });
+  if (o.time.length < 2) return null; o.sum = [q(tot, .1), q(tot, .9)]; return o;
+}
+const NEAR = 6; // au-delà, la moyenne des scénarios se trompe moins qu'une prévision unique
+/* days : [{ date, mm }] à partir d'aujourd'hui (reste de la journée). Rend { rows: [{ date, mm, lo, hi, wet, far }], mm, lo, hi } ou null. */
+function longRain(days, e) {
+  if (!e) return null;
+  const rows = [];
+  for (let i = e.time.indexOf(days[0]?.date); i >= 0 && i < e.time.length; i++) {
+    const n = rows.length, d = days.find(d => d.date === e.time[i]), far = n >= NEAR || !d, mm = far ? e.mean[i] : d.mm;
+    rows.push({ date: e.time[i], mm, far, wet: n ? e.wet[i] : null, lo: n ? Math.min(mm, e.lo[i]) : null, hi: n ? Math.max(mm, e.hi[i]) : null });
+  }
+  if (rows.length < 5) return null;
+  const mm = rows.reduce((s, r) => s + r.mm, 0), t = rows[0].mm; return { rows, mm, lo: Math.min(mm, t + e.sum[0]), hi: Math.max(mm, t + e.sum[1]) };
+}
+/* Quarts d'heure provisoires tirés de la prévision horaire, en attendant mieux. */
+function hourSlots(hours, now) {
+  const n = mins(now), out = [];
+  for (const h of hours) { const e = mins(h.time); if (e <= n || e > n + 420) continue; for (let k = 3; k >= 0; k--) out.push({ end: new Date((e - k * 15) * 60000).toISOString().slice(0, 16), m: h.mw, mm: h.mm / 4, snow: (h.code >= 71 && h.code <= 77) || h.code === 85 || h.code === 86 }); }
+  return out;
+}
+
 /* ---- Pluie au quart d'heure ---- */
 const RAIN15 = { meteofrance_arome_france_hd_15min: 'AROME HD', dwd_icon_d2_15min: 'ICON-D2', ncep_hrrr_conus_15min: 'HRRR', best_match: 'Mélange Open-Meteo' };
 function rainUrl(lat, lon, cc) {
@@ -194,4 +225,4 @@ const POLLEN = { alder_pollen: 'aulne', birch_pollen: 'bouleau', grass_pollen: '
 const airUrl = (lat, lon) => 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + (+lat).toFixed(4) + '&longitude=' + (+lon).toFixed(4) + '&hourly=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,' + Object.keys(POLLEN) + '&timezone=auto&forecast_days=4';
 const AQI = [[20, 'Bon', '#2FA89A'], [40, 'Correct', '#63B25A'], [60, 'Modéré', '#E3B81F'], [80, 'Mauvais', '#EE7B3A'], [100, 'Très mauvais', '#D6405B'], [1e9, 'Extrêmement mauvais', '#8E3A9D']];
 const aqi = v => AQI.find(a => v <= a[0]);
-if (typeof module !== 'undefined') module.exports = { MODELS, CHAINS, chainFor, forecastUrl, mergeForecast, segments, summary, HOURLY, rainUrl, mergeRain, rainText, fuseRain, joinRain, airUrl, aqi, RAIN15 };
+if (typeof module !== 'undefined') module.exports = { MODELS, CHAINS, chainFor, forecastUrl, mergeForecast, segments, summary, HOURLY, rainUrl, mergeRain, rainText, fuseRain, joinRain, longUrl, digest, longRain, hourSlots, airUrl, aqi, RAIN15 };

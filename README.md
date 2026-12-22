@@ -16,3 +16,5 @@ En France, avec une clé personnelle gratuite du [portail API de Météo-France]
 Qualité de l'air : estimation CAMS partout, et en France mesures horaires des stations de fond ([LCSQA, Geod'air](https://www.data.gouv.fr/datasets/5b98b648634f415309d52a50), Licence Ouverte), lues par morceaux (`app/src/main/assets/air.js`).
 
 Phrase de pluie : elle part de ce que voit le radar sur place et à moins de 15 km (`look` dans `radar-core.js`), puis suit la prévision.
+
+Pluie sur 15 jours : prévision habituelle pendant 6 jours, puis moyenne des 51 scénarios de l'ECMWF (API ensemble d'Open-Meteo), avec la fourchette de 8 scénarios sur 10.

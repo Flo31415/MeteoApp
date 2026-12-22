@@ -42,6 +42,10 @@ section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hi
 .day+.strip{border-top:0}
 .dwrap+.dwrap{border-top:1px solid var(--line)}
 .day .pr{color:var(--rain);font-size:13px;font-weight:500;text-align:right;padding-right:8px}
+.day .pr small{display:block;color:var(--soft);font-weight:400;font-size:12px;white-space:nowrap}
+#long{padding:18px 20px}#long>small{color:var(--soft);font-size:14px;display:block}#long>b{font-size:22px;font-weight:400}#long p{margin:2px 0 12px;color:var(--soft);font-size:14px}#long p:last-child{margin:12px 0 0}
+.lr{display:grid;grid-template-columns:96px 1fr 76px 58px;align-items:center;min-height:34px;font-variant-numeric:tabular-nums}.lr span:last-child{color:var(--soft);font-size:13px}.lr span{text-align:right;white-space:nowrap}.lr span:first-child{text-align:left}.lr div{position:relative;height:10px;border-radius:5px;background:var(--line);overflow:hidden}.lr i{position:absolute;top:0;bottom:0;left:0;background:var(--rain);border-radius:5px}.lr i:first-child{opacity:.32}
+#pull{position:fixed;top:0;left:50%;width:44px;height:44px;margin:0 -22px;border-radius:50%;background:var(--card);color:var(--rain);box-shadow:0 2px 8px #0004;display:grid;place-items:center;transform:translateY(-60px);z-index:1;opacity:0}#pull.on{opacity:1}#pull.back{transition:transform .2s}#pull.spin svg{animation:turn .8s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
 .day .tt{text-align:right;font-variant-numeric:tabular-nums}.day .tt i{font-style:normal;color:var(--soft);display:inline-block;width:42px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;padding:20px}
 .grid small{display:block;color:var(--soft);font-size:14px}.grid b{font-size:22px;font-weight:400}.grid em{display:block;font-style:normal;color:var(--soft);font-size:14px}
@@ -78,6 +82,7 @@ a{color:var(--rain)}[hidden]{display:none!important}
 </style>
 </head>
 <body>
+<div id="pull" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.500 3.500v4h-4"/></svg></div>
 <main>
   <header><button id="place" aria-label="Changer de lieu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span id="pname">Météo</span></button><button id="fav" class="ic star" hidden></button></header>
   <div id="msg" role="status" hidden></div>
@@ -88,6 +93,7 @@ a{color:var(--rain)}[hidden]{display:none!important}
     <section id="rain"></section>
     <section><div class="tabs" role="tablist"><button role="tab" data-k="t">Température</button><button role="tab" data-k="mm">Pluie (mm)</button><button role="tab" data-k="wind">Vent (km/h)</button><button role="tab" data-k="air">Air</button></div><div class="strip" id="hours"></div></section>
     <section id="days"></section>
+    <section id="long" hidden></section>
     <section id="air"></section>
     <section class="grid" id="info"></section>
     <button id="upd"></button>
@@ -170,6 +176,8 @@ const airAt = (t, v) => { const H = data.air && data.air.hourly, i = H ? H.time.
 function renderRain(now) {
   const r = rainText(data.rain, now, data.obs);
   let h = r ? `<b>${r.title}</b>${r.sub ? `<p>${r.sub}</p>` : ''}` : data.rain === undefined ? '<b>Pluie à venir : chargement…</b>' : '<b>Pluie des prochaines heures indisponible</b>';
+  if (r && checking && !data.obs) h = `<b>${r.title}</b><p>Vérification sur le radar…</p>`;
+  else if (r && checking && data.obs.rough) h = `<b>${r.title}</b><p>D'après un premier radar. Vérification sur le radar détaillé…</p>`;
   if (r && r.wet) {
     const top = Math.max(.6, ...r.slots.map(s => s.mm)), n = r.slots.length, at = i => clock(mins(r.slots[i].end) - 15);
     h += `<div class="bars" aria-hidden="true">${r.slots.map(s => `<i style="height:${s.mm >= WET ? Math.max(4, s.mm / top * 50) : 0}px"></i>`).join('')}</div><div class="ticks"><span>Maint.</span><span>${at(n >> 2)}</span><span>${at(n >> 1)}</span><span>${at(3 * n >> 2)}</span><span>${clock(mins(r.slots[n - 1].end))}</span></div>`;
@@ -190,6 +198,14 @@ function renderAir(key) {
   const pl = Object.keys(POLLEN).map(k => [POLLEN[k], Math.max(0, ...H.time.map((t, i) => t.startsWith(key.slice(0, 10)) && H[k] ? H[k][i] || 0 : 0))]).filter(x => x[1] >= 1).sort((x, y) => y[1] - x[1]);
   $('air').innerHTML = `<small>Qualité de l'air</small><div class="aq"><b>${a[1]}</b><span>indice ${Math.round(v)}</span></div><div class="scale" aria-hidden="true">${AQI.map(x => `<i style="background:${x[2]}"></i>`).join('')}<u style="left:${Math.min(98, Math.max(2, pos))}%"></u></div>${meas ? '<h4>Estimation maintenant</h4>' : ''}<div class="pol">${pol}</div>${meas}<p>En µg/m³.${m >= 0 ? ` Demain, au plus haut : ${aqi(m)[1].toLowerCase()} (${Math.round(m)}).` : ''}</p>${pl.length ? `<p>Pollens aujourd'hui, en grains/m³ : ${pl.map(x => `${x[0]} ${fr(x[1])}`).join(', ')}.</p>` : ''}`;
 }
+const mmText = x => x < .1 ? '0 mm' : fr(x, x < 10 ? 1 : 0) + ' mm';
+function renderLong(L) {
+  $('long').hidden = !L; if (!L) return;
+  const top = Math.max(5, ...L.rows.map(r => r.hi ?? r.mm)), w = x => Math.min(100, x / top * 100), best = L.rows.reduce((a, b) => b.mm > a.mm ? b : a), name = (r, i, long) => i ? cap(dayName(r.date, long)) : "D'ici minuit";
+  $('long').innerHTML = `<small>Pluie sur ${L.rows.length} jours</small><b>Environ ${fr(L.mm)} mm</b><p>Probablement entre ${fr(L.lo)} et ${fr(L.hi)} mm.${best.mm >= 2 ? ` Le plus arrosé : ${name(best, L.rows.indexOf(best), true).toLowerCase()}.` : ''}</p>`
+    + L.rows.map((r, i) => `<div class="lr"><span>${name(r, i)}</span><div aria-hidden="true">${r.hi === null ? '' : `<i style="width:${w(r.hi)}%"></i>`}<i style="width:${w(r.mm)}%;opacity:1"></i></div><span>${r.far ? '≈ ' : ''}${mmText(r.mm)}</span><span>${r.hi === null || r.hi < .5 ? '' : `${fr(r.lo)} à ${fr(r.hi)}`}</span></div>`).join('')
+    + `<p>À droite et en clair : la fourchette de 8 scénarios sur 10 du centre européen (51 scénarios). Avec ≈, leur moyenne : à cette distance, la quantité exacte reste incertaine.</p>`;
+}
 function render() {
   $('pname').textContent = place ? place.name : 'Choisir un lieu';
   $('fav').hidden = !place; if (place) setStar($('fav'), isFav(place));
@@ -208,14 +224,15 @@ function render() {
   renderRain(now.slice(0, 16)); renderAir(key);
   const days = f.days.filter(d => d.date >= now.slice(0, 10)).map(d => {
     if (d.date !== now.slice(0, 10)) return d;
-    const s = summary(d.h.filter(x => x.time >= key)); return { ...d, code: s.code, prob: s.prob }; // seulement ce qui reste de la journée
+    const s = summary(d.h.filter(x => x.time >= key)); return { ...d, code: s.code, prob: s.prob, mm: s.mm }; // seulement ce qui reste de la journée
   });
-  $('days').innerHTML = days.map((d, x) => `<div class="dwrap"><button class="day" data-d="${d.date}" aria-expanded="${openDay === d.date}"><span>${x ? cap(dayName(d.date, true)) : "Aujourd'hui"}</span><span class="pr">${d.prob >= 10 ? Math.round(d.prob / 5) * 5 + ' %' : ''}</span>${icon(d.code, x > 0 || +now.slice(11, 13) < 18 || h.day, 34)}<span class="tt">${deg(d.max)}<i>${deg(d.min)}</i></span></button>${openDay === d.date ? `<div class="strip">${strip(d.h, tab, false)}</div>` : ''}</div>`).join('');
+  $('days').innerHTML = days.map((d, x) => `<div class="dwrap"><button class="day" data-d="${d.date}" aria-expanded="${openDay === d.date}"><span>${x ? cap(dayName(d.date, true)) : "Aujourd'hui"}</span><span class="pr">${d.prob >= 10 ? Math.round(d.prob / 5) * 5 + ' %' : ''}${x < NEAR && d.mm >= .1 ? `<small>${mmText(d.mm)}</small>` : ''}</span>${icon(d.code, x > 0 || +now.slice(11, 13) < 18 || h.day, 34)}<span class="tt">${deg(d.max)}<i>${deg(d.min)}</i></span></button>${openDay === d.date ? `<div class="strip">${strip(d.h, tab, false)}</div>` : ''}</div>`).join('');
+  renderLong(longRain(days, data.long));
   const dirs = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'], uv = today.uv;
   const cells = [
     ['Vent', h.wind === null ? '–' : fr(h.wind) + ' km/h', (h.dir === null ? '' : 'de ' + dirs[Math.round(h.dir / 45) % 8]).replace(/^de (est|ouest)/, "d'$1").replace(/^de (nord|sud)/, 'du $1')],
     ['Rafales', h.gust === null ? '–' : fr(h.gust) + ' km/h', ''],
-    ["Pluie aujourd'hui", fr(today.mm, 1) + ' mm', ''], ['Humidité', h.hum === null ? '–' : fr(h.hum) + ' %', ''],
+    ['Pluie sur la journée', fr(today.mm, 1) + ' mm', ''], ['Humidité', h.hum === null ? '–' : fr(h.hum) + ' %', ''],
     ['Indice UV max.', uv === null ? '–' : fr(uv), uv === null ? '' : uv < 2.5 ? 'Faible' : uv < 5.5 ? 'Modéré' : uv < 7.5 ? 'Élevé' : uv < 10.5 ? 'Très élevé' : 'Extrême'], ['Pression', h.hpa === null ? '–' : fr(h.hpa) + ' hPa', ''],
     ['Lever du soleil', hm(today.sunrise), ''], ['Coucher du soleil', hm(today.sunset), '']];
   $('info').innerHTML = cells.map(c => `<div><small>${c[0]}</small><b>${c[1]}</b>${c[2] ? `<em>${c[2]}</em>` : ''}</div>`).join('');
@@ -239,39 +256,59 @@ async function getOnce(u, ms) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
   try { const r = await fetch(u, { signal: c.signal, cache: 'no-store' }); if (!r.ok) { const e = new Error('http'); e.status = r.status; throw e; } return await r.json(); } finally { clearTimeout(t); }
 }
-// Une connexion mobile peut rester figée : on abandonne vite, puis on réessaie.
-async function getJSON(u) { for (const ms of [4000, 6000]) try { return await getOnce(u, ms); } catch (e) { if (e.status) throw e; } return getOnce(u, 15000); }
-let rainBusy = 0;
-/* Pluie des prochaines heures : prévision, puis recalage sur ce que voit le radar. */
-async function loadRain(p, id) {
-  if (rainBusy === id) return; rainBusy = id;
-  const late = (q, ms) => Promise.race([q, new Promise(r => setTimeout(r, ms, null))]), off = data.f.offset, ru = rainUrl(p.lat, p.lon, p.cc);
-  const put = part => { if (id !== seq || !data) return; Object.assign(data, part); save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; };
-  const model = getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(() => null);
-  const rad = import('./radar-point.js').then(m => m.nowcast(p.lat, p.lon)).catch(() => null); // sans radar, la phrase reste celle du modèle
-  const mf = import('./mf.js').then(F => F.getKey() && F.inside(p.lat, p.lon) ? F : null).catch(() => null); // avec une clé, en France
-  const near = mf.then(F => F && F.point(p.lat, p.lon)).catch(() => null), fine = mf.then(F => F && F.seen(p.lat, p.lon)).catch(() => null);
-  const work = async wait => {
-    const [rain, pts, r, o] = await Promise.all([model, late(near, wait), late(rad, wait), late(fine, wait)]), obs = o || r?.obs;
-    const S = pts?.length ? joinRain(rain, pts, off) : r && rain ? fuseRain(rain, r, off) : rain;
-    put({ rain: S, rainAt: Date.now(), obs: obs ? { ...obs, at: new Date(obs.t + off * 1000).toISOString().slice(0, 16) } : null });
+// Une connexion mobile peut rester figée.
+// Une deuxième demande part après 2 s, une troisième après 5 s : la première réponse gagne.
+const getJSON = u => new Promise((ok, ko) => {
+  let n = 0, bad = 0, end = false; const T = [];
+  const fin = (f, x) => { if (end) return; end = true; T.forEach(clearTimeout); f(x); };
+  const go = () => { if (end || n > 2) return; const k = n++; getOnce(u, [10000, 12000, 15000][k]).then(x => fin(ok, x), e => { bad++; if (e.status || bad > 2) fin(ko, e); else if (n === k + 1) setTimeout(go, 300); }); };
+  go(); T.push(setTimeout(() => n < 2 && go(), 2000), setTimeout(() => n < 3 && go(), 5000));
+});
+let rainBusy = 0, checking = false;
+/* Demandes lancées tout de suite, en même temps que la prévision générale. */
+function rainSources(p) {
+  const ru = rainUrl(p.lat, p.lon, p.cc), no = () => null; let early; const quick = new Promise(r => early = r);
+  const model = getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(no);
+  const rad = import('./radar-point.js').then(m => m.nowcast(p.lat, p.lon, early)).catch(no); rad.then(() => early(null)); // sans radar, la phrase reste celle du modèle
+  const mf = import('./mf.js').then(F => F.getKey() && F.inside(p.lat, p.lon) ? F : null).catch(no); // avec une clé, en France
+  return { model, rad, quick, near: mf.then(F => F && F.point(p.lat, p.lon)).catch(no), fine: mf.then(F => F && F.seen(p.lat, p.lon)).catch(no) };
+}
+/* Pluie des prochaines heures : d'abord la prévision et la dernière image radar, puis le détail quand il arrive. */
+async function loadRain(p, id, src = rainSources(p)) {
+  if (rainBusy === id) return; rainBusy = id; checking = true;
+  const off = data.f.offset, got = {}, wait = ms => new Promise(r => setTimeout(r, ms)), hourly = hourSlots(data.f.hours, localISO().slice(0, 16));
+  const all = Object.entries(src).map(([k, q]) => q.then(v => { got[k] = v; }));
+  let keyed = false; import('./mf.js').then(F => { keyed = F.getKey() && F.inside(p.lat, p.lon); }).catch(() => {});
+  const put = last => {
+    if (id !== seq || !data) return; const { model, rad, near, fine, quick } = got, obs = fine || quick, base = model || hourly;
+    checking = !last; const S = near?.length ? joinRain(base, near, off) : rad ? fuseRain(base, rad, off) : base;
+    Object.assign(data, { rain: S, obs: obs ? { ...obs, rough: !fine && !!keyed, at: new Date(obs.t + off * 1000).toISOString().slice(0, 16) } : null }); if (last) data.rainAt = Date.now();
+    save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x;
   };
-  try { await work(6000); await work(60000); } finally { if (rainBusy === id) rainBusy = 0; }
+  try {
+    if (data.rain === undefined) put();
+    await Promise.race([Promise.all([src.quick, Promise.race([src.model, wait(1500)])]), Promise.all(all), wait(6000)]); if (got.quick || got.fine) put();
+    await Promise.race([Promise.all(all), wait(10000)]); put(true);
+  } finally { if (rainBusy === id) rainBusy = 0; if (id === seq) checking = false; }
+  Promise.race([Promise.all(all), wait(60000)]).then(() => { if (Object.keys(got).length === all.length && !rainBusy && Date.now() - data?.rainAt > 1500) put(true); });
 }
 async function refresh(force) {
   if (!place) return openSearch();
   if (!force && data && data.rain !== undefined && Date.now() - data.at < 15 * 60000) { if (Date.now() - (data.rainAt || 0) > 4 * 60000) loadRain(place, seq || ++seq); return render(); } // le radar change toutes les 5 min
-  const id = ++seq, p = place; $('upd').textContent = 'Actualisation…'; if (!data) say('Chargement des prévisions…');
+  const id = ++seq, p = place, old = data, src = rainSources(p); $('upd').textContent = 'Actualisation…'; if (!data) say('Chargement des prévisions…');
   try {
     let chain = chainFor(p.lat, p.lon, p.cc), j;
     // Si un modèle est retiré du service, on retombe sur les modèles mondiaux.
     try { j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e) { if (e.status !== 400) throw e; try { chain = ['ecmwf_ifs', 'best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e2) { if (e2.status !== 400) throw e2; chain = ['best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } }
-    data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain) }; save('data', data); say(''); render();
+    data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain) };
+    if (old && old.key === data.key) for (const k of ['air', 'meas', 'long']) if (old[k]) data[k] = old[k]; // affiché en attendant la suite
+    const rain = loadRain(p, id, src); save('data', data); say(''); render();
     // Le reste arrive ensuite, sans bloquer l'affichage.
     const done = part => { if (id !== seq) return; Object.assign(data, part); save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; };
     getJSON(airUrl(p.lat, p.lon)).then(air => done({ air }), () => done({ air: null }));
     import('./air.js').then(m => m.measured(p.lat, p.lon)).then(meas => { if (meas) done({ meas }); }).catch(() => {}); // stations françaises
-    loadRain(p, id);
+    getJSON(longUrl(p.lat, p.lon)).then(x => done({ long: digest(x) })).catch(() => {});
+    await rain;
   } catch (e) {
     if (id !== seq) return;
     say(e.status === 429 ? 'Trop de demandes pour le moment. Réessaie plus tard.' : data ? 'Pas de connexion. Voici les dernières prévisions reçues.' : 'Impossible de charger les prévisions. Vérifie ta connexion.', true); render();
@@ -389,6 +426,24 @@ async function openRadar() {
 $('rain').onclick = e => { if (e.target.closest('[data-radar]')) openRadar(); }; $('mbody').onclick = e => { if (e.target.closest('[data-key]')) openKey(); }; $('place').onclick = openSearch; $('model').onclick = openModels; $('upd').onclick = () => refresh(true);
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
 document.querySelector('.tabs').onclick = e => { const k = e.target.dataset.k; if (k) { const x = $('hours').scrollLeft; tab = k; render(); $('hours').scrollLeft = x; } };
+/* Tirer vers le bas pour actualiser */
+{
+  let y0 = 0, x0 = 0, d = 0, on = 0, busy = false; const P = $('pull'), put = y => { P.style.transform = `translateY(${y}px)`; P.firstChild.style.transform = busy ? '' : `rotate(${y * 3}deg)`; };
+  const free = () => !busy && data && scrollY <= 0 && !document.querySelector('.sheet:not([hidden])');
+  addEventListener('touchstart', e => { on = e.touches.length === 1 && free() ? 1 : 0; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; d = 0; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (!on || e.touches.length > 1) return; const y = e.touches[0].clientY - y0, x = Math.abs(e.touches[0].clientX - x0);
+    if (on === 1) { if (Math.abs(y) < 8 && x < 8) return; if (y <= x || !free()) { on = 0; return; } on = 2; P.classList.remove('back'); P.classList.add('on'); }
+    if (e.cancelable) e.preventDefault(); d = Math.max(0, y); put(Math.min(96, d * .5) - 50);
+  }, { passive: false });
+  const hide = () => setTimeout(() => { if (!on && !busy) P.classList.remove('on'); }, 250);
+  const up = async e => {
+    if (on !== 2) return; on = 0; P.classList.add('back'); if (d < 130 || e.type === 'touchcancel') { put(-60); return hide(); }
+    busy = true; put(28); P.classList.add('spin');
+    await Promise.race([refresh(true), new Promise(r => setTimeout(r, 15000))]).catch(() => {}); busy = false; P.classList.remove('spin'); put(-60); hide();
+  };
+  addEventListener('touchend', up); addEventListener('touchcancel', up);
+}
 $('days').onclick = e => { const b = e.target.closest('.day'); if (b) { openDay = openDay === b.dataset.d ? null : b.dataset.d; render(); } };
 function goBack() { if (document.querySelector('.sheet:not([hidden])')) { closeSheets(); return true; } if (openDay) { openDay = null; render(); return true; } return false; }
 let started = false;
