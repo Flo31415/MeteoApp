@@ -18,6 +18,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         continue-on-error: true
         env: { KEY: "${{ secrets.METEOFRANCE_PIAF_KEY }}" }
+        timeout-minutes: 7
         with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, script: python3 android.py }
       - run: |
           git config user.name probe; git config user.email probe@users.noreply.github.com
