@@ -24,8 +24,9 @@ function regionAt(lng, lat, zoom) {
 }
 const corners = r => { const w = xLon(r.x / r.n), e = xLon((r.x + 2) / r.n), a = yLat(r.y / r.n), b = yLat((r.y + 2) / r.n); return [[w, a], [e, a], [e, b], [w, b]]; };
 
-async function json(u, signal) { const r = await fetch(u, { signal }); if (!r.ok) throw new Error(r.status); return r.json(); }
-async function bitmap(u, signal) { const r = await fetch(u, { signal }); if (!r.ok) throw new Error(r.status); return createImageBitmap(await r.blob()); }
+async function get(u, signal) { for (let n = 0; ; n++) try { return await fetch(u, { signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(8000 + 6000 * n)]) : signal }); } catch (e) { if (signal.aborted || n > 1) throw e; } }
+async function json(u, signal) { const r = await get(u, signal); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function bitmap(u, signal) { const r = await get(u, signal); if (!r.ok) throw new Error(r.status); return createImageBitmap(await r.blob()); }
 
 async function tiles(r, url, signal) {
   const c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true });
@@ -144,6 +145,11 @@ function addRain() {
   if (map.getSource('rain')) return;
   const L = map.getStyle().layers;
   for (const l of L) if (l.type === 'symbol' && l.layout?.['text-field'] && /name/.test(JSON.stringify(l.layout['text-field']))) map.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:fr'], ['get', 'name:latin'], ['get', 'name']]);
+  if (/dark$/.test(styled)) for (const l of L) { // carte sombre plus lisible
+    if (l.type === 'symbol' && l.layout?.['text-field']) { map.setPaintProperty(l.id, 'text-color', '#C3CCD8'); map.setPaintProperty(l.id, 'text-halo-color', '#10151D'); }
+    if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#232A35');
+    if (l.id === 'water') map.setPaintProperty(l.id, 'fill-color', '#141A23');
+  }
   map.addSource('rain', { type: 'canvas', canvas, coordinates: corners(region || regionAt(place.lon, place.lat, map.getZoom())), animate: false });
   map.addLayer({ id: 'rain', type: 'raster', source: 'rain', paint: { 'raster-opacity': .75, 'raster-fade-duration': 0 } }, L.find(l => l.type === 'symbol')?.id);
 }
@@ -151,6 +157,7 @@ export async function open(o) {
   ui = o.ui; place = o.place; cc = o.cc; offset = o.offset; chainCountry = o.country; stop();
   const style = 'https://tiles.openfreemap.org/styles/' + (o.dark ? 'dark' : 'positron'), at = [place.lon, place.lat];
   if (!map) {
+    styled = style;
     map = new maplibregl.Map({ container: o.box, style, center: at, zoom: 6.5, minZoom: 2.5, maxZoom: 10, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: true });
     map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: '<a href="https://www.rainviewer.com/">Rain Viewer</a> · <a href="https://open-meteo.com">Open-Meteo</a>' }));
     const el = document.createElement('div'); el.className = 'pin'; marker = new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map);
@@ -158,8 +165,8 @@ export async function open(o) {
     map.on('moveend', () => { if (ui.hidden() || !region) return; const c = map.getCenter(), r = regionAt(c.lng, c.lat, map.getZoom()); if (r.id !== region.id) { stop(); build(r); } });
     ui.play.onclick = play; ui.pos.oninput = e => { stop(); show(+e.target.value); };
     window.radarState = () => ({ cur, steps: steps.map(s => [s.kind, s.t, !!s.done, s.model]), region: region?.id, wet: steps[cur]?.done ? undefined : null });
-  } else { map.resize(); if (styled !== style) map.setStyle(style); map.jumpTo({ center: at, zoom: 6.5 }); marker.setLngLat(at); }
-  styled = style; region = null; steps = []; cur = 0;
+  } else { map.resize(); if (styled !== style) { styled = style; map.setStyle(style); } map.jumpTo({ center: at, zoom: 6.5 }); marker.setLngLat(at); }
+  region = null; steps = []; cur = 0;
   if (!map.isStyleLoaded()) await Promise.race([new Promise(r => map.once('style.load', r)), new Promise(r => setTimeout(r, 8000))]);
   addRain(); draw0(); await build(regionAt(place.lon, place.lat, map.getZoom()));
 }

@@ -217,10 +217,12 @@ function say(t, retry) {
 }
 
 /* ---- Données ---- */
-async function getJSON(u) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
-  try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) { const e = new Error('http'); e.status = r.status; throw e; } return await r.json(); } finally { clearTimeout(t); }
+async function getOnce(u, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(u, { signal: c.signal, cache: 'no-store' }); if (!r.ok) { const e = new Error('http'); e.status = r.status; throw e; } return await r.json(); } finally { clearTimeout(t); }
 }
+// Une connexion mobile peut rester figée : on abandonne vite, puis on réessaie.
+async function getJSON(u) { for (const ms of [6000, 9000]) try { return await getOnce(u, ms); } catch (e) { if (e.status) throw e; } return getOnce(u, 15000); }
 async function refresh(force) {
   if (!place) return openSearch();
   if (!force && data && data.rain !== undefined && Date.now() - data.at < 15 * 60000) return render();
