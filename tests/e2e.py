@@ -8,9 +8,9 @@ with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     for n, (name, la, lo, cc) in enumerate(P):
         try:
-            c = b.new_context(viewport={'width': 390, 'height': 800}, device_scale_factor=1, locale='fr-FR', timezone_id='Europe/Paris'); g = c.new_page(); er = []
+            c = b.new_context(viewport={'width': 390, 'height': 800}, device_scale_factor=1, locale='fr-FR', timezone_id='Europe/Paris'); g = c.new_page(); er = []; rq = []; g.on('response', lambda r: rq.append([r.url[:70], r.status, (r.text()[:200] if r.status >= 400 else '')]) if 'open-meteo' in r.url else None); g.on('requestfailed', lambda r: rq.append([r.url[:70], r.failure]) if 'open-meteo' in r.url else None)
             g.on('pageerror', lambda e: er.append(str(e)[:200])); g.on('console', lambda m: m.type == 'error' and er.append(m.text[:200]))
-            size = [0]; g.on('response', lambda r: size.__setitem__(0, size[0] + int(r.headers.get('content-length') or 0)) if 'amazonaws' in r.url else None)
+            size = [0]; g.on('response', lambda r: size.__setitem__(0, size[0] + int(r.headers.get('content-length') or 0)) if 'amazonaws' in r.url and r.status == 206 else None)
             def srv(r):
                 f = A + r.request.url.split('.net/')[1]; t = 'text/javascript' if f.endswith('js') else 'application/wasm' if f.endswith('wasm') else mimetypes.guess_type(f)[0]
                 r.fulfill(path=f, content_type=t) if os.path.exists(f) else r.fulfill(status=404)
@@ -30,5 +30,5 @@ with sync_playwright() as p:
                 g.click('#rplay'); g.wait_for_timeout(5000); L('  lecture', g.evaluate('radarState().cur')); g.evaluate('goBack()')
                 g.click('[data-radar]'); g.wait_for_timeout(6000); L('  réouverture', g.inner_text('#rkind')); g.mouse.move(200, 400); g.mouse.wheel(0, 900); g.wait_for_timeout(7000); L('  dézoom', g.evaluate('radarState().region'), g.inner_text('#rkind')); g.screenshot(path=f'{O}{n}_zoom.png')
             L('  erreurs', er[:4])
-        except Exception as e: L('  ÉCHEC', name, str(e)[:300], er[:4], g.inner_text('#rkind')); g.screenshot(path=f'{O}{n}_echec.png')
+        except Exception as e: L('  ÉCHEC', name, str(e)[:300], er[:4], g.inner_text('#msg'), rq); g.screenshot(path=f'{O}{n}_echec.png')
         c.close()
