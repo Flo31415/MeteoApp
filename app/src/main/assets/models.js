@@ -50,9 +50,12 @@ const BOXES = [
   ['IT', 36.6, 6.6, 47, 18.5], ['ES', 36, -9.5, 43.7, 4.3], ['DK', 54.5, 8, 57.8, 12.7], ['NO', 55.3, 4.5, 71.2, 31],
   ['JP', 30, 129, 45.6, 146], ['US', 25, -124.5, 49, -67], ['CA', 49, -140, 70, -52], ['RO', 34, -10, 71, 42]
 ];
+function countryOf(lat, lon, cc) {
+  if (cc) return cc.toUpperCase();
+  const b = BOXES.find(b => lat >= b[1] && lon >= b[2] && lat <= b[3] && lon <= b[4]); return b ? b[0] : '';
+}
 function chainFor(lat, lon, cc) {
-  cc = (cc || '').toUpperCase();
-  if (!cc) { const b = BOXES.find(b => lat >= b[1] && lon >= b[2] && lat <= b[3] && lon <= b[4]); cc = b ? b[0] : ''; }
+  cc = countryOf(lat, lon, cc);
   const c = CHAINS.find(c => c[0].split(' ').includes(cc));
   return [...(c ? c[1] : []), 'ecmwf_ifs', 'best_match'];
 }

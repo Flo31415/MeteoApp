@@ -1,9 +1,17 @@
-const fs=require('fs');fs.mkdirSync('probe',{recursive:true});let o='';const L=s=>{o+=s+'\n'};
-(async()=>{
- const S='https://openmeteo.s3.amazonaws.com/';
- let t=await(await fetch(S+'?list-type=2&prefix=data_spatial/&delimiter=/')).text();const P=[...t.matchAll(/<Prefix>data_spatial\/([^<]+)\/<\/Prefix>/g)].map(x=>x[1]);L('MODELS '+P.join(' '));
- for(const m of P.filter(m=>/arome|arpege_europe|ecmwf_ifs$|icon|hrrr|hrdps|rdps|msm|ukmo|nordic|knmi|dmi|aladin|claef|gfs013/.test(m)&&!/upper|eps|ens|model_level/.test(m))){const r=await fetch(`${S}data_spatial/${m}/latest.json`);if(!r.ok){L(m+' '+r.status);continue}const j=await r.json();const v=j.valid_times||[];L(`${m} ref=${j.reference_time} mod=${j.last_modified_time} n=${v.length} ${v[0]}..${v.at(-1)} step2=${v[1]} P=${j.variables.includes('precipitation')} keys=${Object.keys(j)}`)}
- t=await(await fetch(S+'?list-type=2&max-keys=6&prefix=data_spatial/ecmwf_ifs/2026/12/22/')).text();L([...t.matchAll(/<Key>([^<]+)<\/Key>.*?<Size>(\d+)/g)].map(x=>x[1]+' '+x[2]).join('\n'));
- for(const [n,z,x,y] of [['z2',2,2,1],['z6fr',6,31,22]])for(const h of ['https://tilecache.rainviewer.com']){const r=await fetch(`${h}/v2/coverage/0/256/${z}/${x}/${y}/0/0_0.png`);L(`cov ${n} ${r.status} ${r.headers.get('access-control-allow-origin')}`);fs.writeFileSync(`probe/cov_${n}.png`,Buffer.from(await r.arrayBuffer()))}
- const r=await fetch(S+'data_spatial/ecmwf_ifs/latest.json',{method:'HEAD',headers:{Origin:'https://x.y'}});L('expose '+r.headers.get('access-control-expose-headers')+' '+r.headers.get('access-control-allow-origin'));
-})().catch(e=>L(e.stack)).finally(()=>fs.writeFileSync('probe/report.txt',o));
+// Vérifie en réel ce que chaque modèle renvoie, lieu par lieu.
+const M = require('../app/src/main/assets/models.js'), fs = require('fs');
+const P = [['Bordeaux',44.84,-.58,'FR'],['Ajaccio',41.92,8.74,'FR'],['Madrid',40.4,-3.7,'ES'],['Lisbonne',38.72,-9.14,'PT'],['Zurich',47.37,8.54,'CH'],['Berlin',52.52,13.4,'DE'],['Vienne',48.2,16.37,'AT'],['Prague',50.08,14.43,'CZ'],['Varsovie',52.23,21,'PL'],['Londres',51.5,-.12,'GB'],['Dublin',53.35,-6.26,'IE'],['Amsterdam',52.37,4.9,'NL'],['Copenhague',55.68,12.57,'DK'],['Reykjavik',64.15,-21.94,'IS'],['Oslo',59.91,10.75,'NO'],['Helsinki',60.17,24.94,'FI'],['Rome',41.9,12.5,'IT'],['New York',40.71,-74,'US'],['Honolulu',21.3,-157.86,'US'],['Montreal',45.5,-73.57,'CA'],['Tokyo',35.68,139.69,'JP'],['Athenes',37.98,23.73,'GR'],['Sydney',-33.87,151.2,'AU'],['Fort-de-France',14.6,-61.07,'MQ']];
+(async () => {
+  let out = ''; fs.mkdirSync('probe', { recursive: true });
+  for (const [n, la, lo, cc] of P) {
+    const c = M.chainFor(la, lo, cc), r = await fetch(M.forecastUrl(la, lo, c), { headers: { Origin: 'null' } }), j = await r.json();
+    out += `\n## ${n} ${r.status} cors=${r.headers.get('access-control-allow-origin')} ${j.reason || ''}\n`;
+    if (!r.ok) continue;
+    fs.writeFileSync(`probe/${n.replace(/ /g, '_')}.json`, JSON.stringify(j));
+    for (const m of c) out += `  ${m}: ` + M.HOURLY.map(v => { const a = j.hourly[v + '_' + m] || []; return v.slice(0, 9) + '=' + a.filter(x => x !== null).length; }).join(' ') + ` uv=${(j.daily['uv_index_max_' + m] || []).filter(x => x !== null).length}\n`;
+    const f = M.mergeForecast(j, c);
+    for (const k of ['mt', 'mw']) out += `  ${k}: ` + M.segments(f.hours, k).map(s => `${s.model} ${s.from}>${s.to}`).join(' | ') + '\n';
+    out += '  ' + f.days.map(d => `${Math.round(d.max)}/${Math.round(d.min)} c${d.code} ${d.mm.toFixed(1)}mm uv${d.uv}`).join(', ') + '\n';
+  }
+  fs.writeFileSync('probe/report.txt', out); console.log(out);
+})();
