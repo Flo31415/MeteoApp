@@ -32,4 +32,4 @@ for n, k, q in (('e_piaf1','piaf',5),('f_piaf3','piaf',14),('g_modele','model',0
 L('lecture 500 m (ms)', ev("(async()=>{const F=await import('./mf.js');const r=await fetch('https://public-api.meteofrance.fr/public/DPRadar/v1/mosaiques/METROPOLE/observations/LAME_D_EAU/produit?maille=500',{headers:{apikey:F.getKey()}});const b=await r.arrayBuffer();const t=performance.now();await F.readRadar(b);return performance.now()-t|0})()"))
 sh('adb shell input keyevent 4'); time.sleep(2); L('retour', ev("$('radar').hidden")); shot('h_retour')
 sh('adb shell am force-stop fr.flo.meteo'); start(); time.sleep(9); L('2e lancement', ev("JSON.stringify(favs)+' '+$('temp').textContent+' clé gardée '+(localStorage.mfkey||'').length+' | '+$('rain').querySelector('b').textContent+' '+[...new Set(data.rain.map(s=>s.m))]")); shot('i_accueil')
-L(sh("adb logcat -d | grep -iE 'fr.flo.meteo|crash|DEBUG   |AndroidRuntime|lowmemory|lmkd|Killing|RenderProcess|OutOfMemory' | grep -v 'cr_\\|simple_\\|nativeloader' | tail -60"))
+L(sh('adb logcat -b crash -d | head -90')); L(sh('adb shell dumpsys activity exit-info fr.flo.meteo | grep -E "reason|description|timestamp" | head -20'))
