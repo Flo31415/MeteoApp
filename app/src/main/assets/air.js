@@ -14,10 +14,12 @@ async function piece(day, a, b) { // octets a..b ; la partie Android relaie vers
 /* Première ligne complète après l'octet a */
 const siteAt = async (day, a) => { const t = (await piece(day, a, a + 1500)).text, i = t.indexOf('\n'); return i < 0 ? null : fields(t.slice(i + 1).split('\n')[0])[COL.site]; };
 async function rows(day, code, guess) {
-  const { size } = await piece(day, 0, 10); let lo = 0, hi = size;
-  // La place d'une station varie peu : on resserre d'abord autour de sa position habituelle.
-  for (const [f, low] of [[guess - .02, 1], [guess + .02, 0]]) { const a = Math.floor(f * size); if (a > lo && a < hi - 2000) { const s = await siteAt(day, a); if (s && (s < code) === !!low) low ? lo = a : hi = a; } }
-  while (hi - lo > 30000) { const m = (lo + hi) >> 1, s = await siteAt(day, m); if (s && s < code) lo = m; else hi = m; }
+  const { size } = await piece(day, 0, 10); let lo = 0, hi = size, first = true;
+  // Recherche par 8 sondages simultanés, d'abord autour de la place habituelle de la station.
+  while (hi - lo > 50000) {
+    const A = first ? Math.max(0, (guess - .03) * size) : lo, B = first ? Math.min(size - 2000, (guess + .03) * size) : hi, at = [...Array(8)].map((_, q) => Math.floor(A + (B - A) * (first ? q / 7 : (q + 1) / 9)));
+    const got = await Promise.all(at.map(x => siteAt(day, x))); at.forEach((x, q) => { if (got[q] && got[q] < code) lo = Math.max(lo, x); }); at.forEach((x, q) => { if (x > lo && (!got[q] || got[q] >= code)) hi = Math.min(hi, x); }); first = false;
+  }
   const out = [], a = lo; let t = (await piece(day, a, Math.min(size - 1, hi + 45000))).text; if (a) t = t.slice(t.indexOf('\n') + 1);
   for (const l of t.split('\n')) { const f = fields(l); if (f[COL.site] === code && KEY[f[COL.p]] && /^[1-4]$/.test(f[f.length - 1]) && f[COL.v] !== '') out.push({ p: KEY[f[COL.p]], v: +f[COL.v], end: Date.parse(f[COL.t1].replace(/\//g, '-').replace(' ', 'T') + 'Z') }); }
   return out;

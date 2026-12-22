@@ -24,12 +24,15 @@ L('v1.2', ev("setPlace({name:'Biarritz',sub:'France',lat:43.48,lon:-1.55,cc:'FR'
 L(sh('adb install -r new.apk')); start(); time.sleep(16); shot('b_v13'); L('v1.3', ev("location.origin+' '+JSON.stringify(favs)+' | '+$('temp').textContent+' '+$('model').textContent+' | '+$('rain').innerText"))
 KEY=os.environ['KEY'].strip(); _L=L
 def L(*a): _L(*[str(x).replace(KEY,'[clé]') for x in a])
-ev("setPlace(favs[0]);1"); time.sleep(4); ev("openKey();1"); time.sleep(2); ev("$('kval').value="+json.dumps(KEY)+";$('ksave').click();1"); time.sleep(14); L('clé', ev("$('key').hidden+' '+$('kmsg').textContent")); shot('d_radar')
-st="$('rtime').textContent+' | '+$('rkind').textContent+' | '+$('rnote').textContent+' | '+radarState().steps.map(s=>s[0]).join()"
-L('radar', ev(st))
-for n, k, q in (('e_piaf1','piaf',5),('f_piaf3','piaf',14),('g_modele','model',0)): ev(f"(()=>{{const i=radarState().steps.findIndex(s=>s[0]==='{k}')+{q};$('rpos').value=i;$('rpos').dispatchEvent(new Event('input'))}})()"); time.sleep(7); shot(n); L(n, ev("$('rtime').textContent+' | '+$('rkind').textContent"))
-L('lecture 500 m (ms)', ev("(async()=>{const F=await import('./mf.js');const r=await fetch('https://public-api.meteofrance.fr/public/DPRadar/v1/mosaiques/METROPOLE/observations/LAME_D_EAU/produit?maille=500',{headers:{apikey:F.getKey()}});const b=await r.arrayBuffer();const t=performance.now();await F.readRadar(b);return performance.now()-t|0})()"))
-sh('adb shell input keyevent 4'); time.sleep(2); L('retour', ev("$('radar').hidden")); shot('h_retour')
-sh('adb shell am force-stop fr.flo.meteo'); start(); time.sleep(9); L('2e lancement', ev("JSON.stringify(favs)+' '+$('temp').textContent+' clé gardée '+(localStorage.mfkey||'').length+' | '+$('rain').querySelector('b').textContent+' '+[...new Set(data.rain.map(s=>s.m))]")); shot('i_accueil')
+KEY=os.environ['KEY'].strip()
+ev("localStorage.mfkey="+json.dumps(KEY)+";setPlace({name:'Bordeaux',lat:44.84,lon:-.58,cc:'FR'});1"); t=time.time()
+for _ in range(25):
+    time.sleep(1); m=ev("data&&data.meas?JSON.stringify(data.meas):''")
+    if m and not str(m).startswith('ERR'): break
+L('mesures', round(time.time()-t,1), 's', m); ev("document.querySelector('#air').scrollIntoView();1"); time.sleep(1); shot('d_air')
+ev("document.querySelector('[data-radar]').click()"); time.sleep(14); shot('e_radar'); L('radar', ev("$('rtime').textContent+' | '+$('rkind').textContent"))
+ev("(async()=>{for(let i=0;i<4;i++){document.querySelector('.maplibregl-ctrl-zoom-in').click();await new Promise(r=>setTimeout(r,900))}})()"); time.sleep(5); shot('f_zoom'); L('zoom', ev("$('rkind').textContent"))
+sh('adb shell input keyevent 4'); time.sleep(1); ev("openSearch();1"); time.sleep(1); shot('g_liste'); L('suppression', ev("document.querySelector('[data-del]').click();JSON.stringify([favs.length,undo.p.name])"))
+sh('adb shell input keyevent 4'); time.sleep(1); L('retour', ev("$('search').hidden"))
 L('mem', sh('adb shell cat /proc/meminfo | head -3')); L('position', ev("place=null;locate();1")); fix(14); time.sleep(5); L('  ->', ev("JSON.stringify(place)+' '+$('msg').textContent")); shot('c_position')
 L(sh('adb shell dumpsys activity exit-info fr.flo.meteo | grep -E "reason|description" | head -4'))
