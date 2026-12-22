@@ -3,7 +3,7 @@ import mimetypes, os, sys, json, time
 from playwright.sync_api import sync_playwright
 A = os.path.join(os.path.dirname(__file__), '../app/src/main/assets/'); O = 'probe/'; os.makedirs(O, exist_ok=True); log = open(O + 'report.txt', 'w')
 def L(*a): print(*a, file=log, flush=True); print(*a, flush=True)
-P = [('Bordeaux', 44.84, -.58, 'FR'), ('Tokyo', 35.68, 139.69, 'JP'), ('New York', 40.71, -74, 'US'), ('Sao Paulo', -23.55, -46.63, 'BR'), ('Nairobi', -1.29, 36.82, 'KE'), ('Sydney', -33.87, 151.2, 'AU'), ('Mumbai', 19.07, 72.88, 'IN'), ('Suva', -18.14, 178.44, 'FJ'), ('Reykjavik', 64.15, -21.94, 'IS'), ('Zurich', 47.37, 8.54, 'CH')]
+P = [('Bordeaux', 44.84, -.58, 'FR'), ('Tokyo', 35.68, 139.69, 'JP'), ('New York', 40.71, -74, 'US'), ('Sao Paulo', -23.55, -46.63, 'BR'), ('Nairobi', -1.29, 36.82, 'KE'), ('Sydney', -33.87, 151.2, 'AU'), ('Mumbai', 19.07, 72.88, 'IN'), ('Suva', -18.14, 178.44, 'FJ'), ('Biarritz', 43.48, -1.55, 'FR'), ('Reykjavik', 64.15, -21.94, 'IS'), ('Zurich', 47.37, 8.54, 'CH')]
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     for n, (name, la, lo, cc) in enumerate(P):
@@ -17,7 +17,7 @@ with sync_playwright() as p:
             c.route('https://appassets.androidplatform.net/**', srv)
             g.add_init_script("window.AndroidApp={isDark:()=>%s,setBars(){},takeOld:()=>'',locate:()=>setTimeout(()=>onLocation(%s,%s,'%s','%s'),20)}" % ('true' if n % 2 else 'false', la, lo, name, cc))
             g.goto('https://appassets.androidplatform.net/index.html'); g.wait_for_selector('#view:not([hidden])', timeout=30000)
-            L(f'## {name}', g.inner_text('#model'), '|', g.inner_text('#rain b')); g.click('[data-radar]')
+            L(f'## {name}', g.inner_text('#model'), '|', g.inner_text('#rain b')); g.wait_for_timeout(4500); L('  avec radar :', g.inner_text('#rain b'), g.evaluate("data.rain&&data.rain.filter(s=>s.m==='radar').map(s=>+s.mm.toFixed(2))")); g.click('[data-radar]')
             g.wait_for_function("window.radarState&&radarState().steps[radarState().cur]?.[2]", timeout=60000); g.wait_for_timeout(2500)
             s = g.evaluate('radarState()'); L('  étapes', {k: sum(x[0] == k for x in s['steps']) for k in ('radar', 'flow', 'model')}, s['region'], g.inner_text('#rnote')); g.screenshot(path=f'{O}{n}_now.png')
             for tag, kind, last in (('flow', 'flow', 1), ('model', 'model', 0), ('late', 'model', 1)):

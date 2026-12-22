@@ -236,6 +236,10 @@ async function refresh(force) {
       getJSON(airUrl(p.lat, p.lon)).catch(() => null)]);
     if (id !== seq) return;
     data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain), rain, air }; save('data', data); say(''); render();
+    import('./radar-point.js').then(m => m.nowcast(p.lat, p.lon)).then(rad => {
+      if (id !== seq || !rad || !data.rain) return;
+      data.rain = fuseRain(data.rain, rad, data.f.offset); save('data', data); if (!$('view').hidden) renderRain(localISO().slice(0, 16));
+    }).catch(() => {}); // sans radar, la phrase reste celle du modèle
   } catch (e) {
     if (id !== seq) return;
     say(e.status === 429 ? 'Trop de demandes pour le moment. Réessaie plus tard.' : data ? 'Pas de connexion. Voici les dernières prévisions reçues.' : 'Impossible de charger les prévisions. Vérifie ta connexion.', true); render();
@@ -307,7 +311,7 @@ function openModels() {
   const now = localISO().slice(0, 13) + ':00', hs = data.f.hours.filter(h => h.time >= now);
   const when = s => { const d = t => dayName(t.slice(0, 10), true) + ' à ' + hh(t); return s.from === now ? `Jusqu'à ${d(s.to)}` : `De ${d(s.from)} à ${d(s.to)}`.replace(/^De ([^à]+à \d+ h) à /, 'Du $1 au '); };
   const list = k => segments(hs, k).map(s => { const m = MODELS[s.model]; return `<div class="seg">${esc(m[0])} · ${m[2] === 'variable' ? 'maille variable' : 'maille de ' + m[2]}<small>${esc(m[1])}</small><small>${when(s)}</small></div>`; }).join('');
-  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><h3>Pluie des prochaines heures</h3><p>${data.rain && data.rain.length ? esc(RAIN15[data.rain[0].m]) + ", par quart d'heure." : 'Indisponible.'} C'est une prévision de modèle, pas une lecture du radar : pour une averse isolée, vérifie sur le radar.</p><h3>Qualité de l'air</h3><p>Indice européen horaire, modèle CAMS de Copernicus (maille d'environ 11 km en Europe). Il ne voit pas la pollution d'une rue précise.</p><h3>Sources</h3><p><a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0), services météo nationaux, CAMS ENSEMBLE, <a href="https://www.rainviewer.com/">Rain Viewer</a>, <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p>`;
+  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><h3>Pluie des prochaines heures</h3><p>${data.rain && data.rain.length ? (data.rain.some(s => s.m === 'radar') ? 'Radar prolongé pendant la première heure, puis ' : '') + esc(RAIN15[data.rain[data.rain.length - 1].m]) + ", par quart d'heure." : 'Indisponible.'} Une averse qui se forme sur place peut échapper à la prévision.</p><h3>Qualité de l'air</h3><p>Indice européen horaire, modèle CAMS de Copernicus (maille d'environ 11 km en Europe). Il ne voit pas la pollution d'une rue précise.</p><h3>Sources</h3><p><a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0), services météo nationaux, CAMS ENSEMBLE, <a href="https://www.rainviewer.com/">Rain Viewer</a>, <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p>`;
   openSheet('models');
 }
 

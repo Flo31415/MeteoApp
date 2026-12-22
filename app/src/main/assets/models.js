@@ -138,6 +138,15 @@ function mergeRain(j, chain) {
   B.time.forEach((end, i) => { const m = chain.find(m => get('precipitation', m, i) !== null); if (m) out.push({ end, m, mm: get('precipitation', m, i), snow: (get('snowfall', m, i) || 0) > 0 }); });
   return out;
 }
+/* Remplace la première heure du modèle par ce que donne le radar prolongé. */
+function fuseRain(slots, rad, offset) {
+  if (!slots || !rad) return slots;
+  return slots.map(s => {
+    const k = (Date.parse(s.end + 'Z') - offset * 1000 - 450000 - rad.at) / 600000; if (k < -.5 || k > 6) return s;
+    const i = Math.max(0, Math.min(5, Math.floor(k))), f = Math.max(0, Math.min(1, k - i));
+    return { ...s, m: 'radar', mm: (rad.rates[i] * (1 - f) + rad.rates[i + 1] * f) / 4 };
+  });
+}
 const mins = t => Date.parse(t.slice(0, 16) + 'Z') / 60000, clock = m => { const d = new Date(m * 60000), k = d.getUTCMinutes(); return d.getUTCHours() + ' h' + (k ? ' ' + String(k).padStart(2, '0') : ''); };
 const span = m => { m = Math.max(5, Math.round(m / 5) * 5); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''); };
 const WET = .05; // mm par quart d'heure
@@ -170,4 +179,4 @@ const POLLEN = { alder_pollen: 'aulne', birch_pollen: 'bouleau', grass_pollen: '
 const airUrl = (lat, lon) => 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + (+lat).toFixed(4) + '&longitude=' + (+lon).toFixed(4) + '&hourly=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,' + Object.keys(POLLEN) + '&timezone=auto&forecast_days=4';
 const AQI = [[20, 'Bon', '#2FA89A'], [40, 'Correct', '#63B25A'], [60, 'Modéré', '#E3B81F'], [80, 'Mauvais', '#EE7B3A'], [100, 'Très mauvais', '#D6405B'], [1e9, 'Extrêmement mauvais', '#8E3A9D']];
 const aqi = v => AQI.find(a => v <= a[0]);
-if (typeof module !== 'undefined') module.exports = { MODELS, CHAINS, chainFor, forecastUrl, mergeForecast, segments, summary, HOURLY, rainUrl, mergeRain, rainText, airUrl, aqi, RAIN15 };
+if (typeof module !== 'undefined') module.exports = { MODELS, CHAINS, chainFor, forecastUrl, mergeForecast, segments, summary, HOURLY, rainUrl, mergeRain, rainText, fuseRain, airUrl, aqi, RAIN15 };

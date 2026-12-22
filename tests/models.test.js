@@ -24,3 +24,6 @@ a.equal(M.aqi(25)[1], 'Correct');
 const c1 = M.rainUrl(52, 13, 'DE').chain; a.equal(c1[0], 'dwd_icon_d2_15min');
 a.equal(M.mergeRain({ minutely_15: { time: ['x'], precipitation: [.2] } }, c1)[0].mm, .2);
 console.log('ok 2');
+const fr = M.fuseRain(mk(w(24)), { at: Date.UTC(2026, 0, 1, 13), rates: [0, 0, 0, 4, 4, 4, 4] }, 3600);
+a.equal(fr[0].mm, 0); a.equal(fr[3].m, 'radar'); a.equal(fr[3].mm, 1); a.equal(fr[4].mm, .3);
+console.log('ok 3');

@@ -19,7 +19,8 @@ const lonX = l => (l + 180) / 360, latY = l => { const r = Math.max(-85, Math.mi
 const xLon = x => x * 360 - 180, yLat = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
 /* Zone calculée : 2×2 tuiles de 512 px autour du centre de la carte. */
 function regionAt(lng, lat, zoom) {
-  const z = Math.max(2, Math.min(6, Math.round(zoom) - 1)), n = 2 ** z, x = Math.round(lonX(lng) * n) - 1, y = Math.max(0, Math.min(n - 2, Math.round(latY(lat) * n) - 1));
+  // La carte n'accepte pas d'image à cheval sur la ligne de changement de date.
+  const z = Math.max(2, Math.min(6, Math.round(zoom) - 1)), n = 2 ** z, x = Math.max(0, Math.min(n - 2, Math.round((lonX(lng) % 1 + 1) % 1 * n) - 1)), y = Math.max(0, Math.min(n - 2, Math.round(latY(lat) * n) - 1));
   return { z, n, x, y, id: [z, x, y].join('/') };
 }
 const corners = r => { const w = xLon(r.x / r.n), e = xLon((r.x + 2) / r.n), a = yLat(r.y / r.n), b = yLat((r.y + 2) / r.n); return [[w, a], [e, a], [e, b], [w, b]]; };
