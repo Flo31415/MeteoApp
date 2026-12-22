@@ -12,3 +12,15 @@ a.equal(r.hours[0].mt, 'A'); a.equal(r.hours[0].mw, 'B'); a.equal(r.hours[12].mt
 a(r.hours[10].t < 10.5 && r.hours[20].t === 12);
 a.equal(M.segments(r.hours, 'mt').length, 2);
 console.log('ok');
+const mk = a => a.map((mm, i) => ({ end: new Date(Date.UTC(2026, 0, 1, 14, 15 * (i + 1))).toISOString().slice(0, 16), mm, snow: false })), z = n => Array(n).fill(0), w = (n, v = .3) => Array(n).fill(v);
+const T = (a, now = '2026-01-01T14:00') => { const r = M.rainText(mk(a), now); console.log(r.title, '|', r.sub); return r; };
+a.equal(T(z(24)).title, 'Pas de pluie dans les 6 prochaines heures');
+let q = T([...w(4), ...z(20)]); a.equal(q.title, 'Pluie faible encore 1 h'); a.equal(q.sub, 'Arrêt vers 15 h');
+q = T([...z(5), ...w(4, 1), ...z(6), ...w(9)], '2026-01-01T14:05'); a.equal(q.title, 'Pluie modérée dans 1 h 10'); a.equal(q.sub, 'De 15 h 15 à 16 h 15 environ, soit 1 h. Reprise vers 17 h 45');
+a.equal(T(w(24)).title, 'Pluie faible pendant au moins 6 h');
+a.equal(T([...w(2), 0, ...w(1), ...z(20)]).sub, 'Arrêt vers 15 h');
+T([...w(2), 0, 0, ...w(2), ...z(18)]);
+a.equal(M.aqi(25)[1], 'Correct');
+const c1 = M.rainUrl(52, 13, 'DE').chain; a.equal(c1[0], 'dwd_icon_d2_15min');
+a.equal(M.mergeRain({ minutely_15: { time: ['x'], precipitation: [.2] } }, c1)[0].mm, .2);
+console.log('ok 2');

@@ -119,4 +119,52 @@ function segments(hours, key) {
   for (const h of hours) { const l = out[out.length - 1]; if (l && l.model === h[key]) l.to = h.time; else out.push({ model: h[key], from: h.time, to: h.time }); }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { MODELS, CHAINS, chainFor, forecastUrl, mergeForecast, segments, summary, HOURLY };
+
+/* ---- Pluie au quart d'heure ---- */
+const RAIN15 = { meteofrance_arome_france_hd_15min: 'AROME HD', dwd_icon_d2_15min: 'ICON-D2', ncep_hrrr_conus_15min: 'HRRR', best_match: 'Mélange Open-Meteo' };
+function rainUrl(lat, lon, cc) {
+  const d2 = ['DE', 'AT', 'CH', 'LI', 'CZ', 'PL', 'NL', 'DK'].includes((cc || '').toUpperCase()), m = Object.keys(RAIN15);
+  if (d2) m.splice(0, 2, m[1], m[0]);
+  return { chain: m, url: 'https://api.open-meteo.com/v1/forecast?latitude=' + (+lat).toFixed(4) + '&longitude=' + (+lon).toFixed(4) + '&minutely_15=precipitation,snowfall&forecast_minutely_15=36&timezone=auto&models=' + m };
+}
+/* Chaque valeur est le cumul du quart d'heure qui se termine à l'heure indiquée. Rend [{ end, mm, snow }]. */
+function mergeRain(j, chain) {
+  const B = j.minutely_15, out = [];
+  // Quand un seul modèle couvre le lieu, le service omet son nom dans la clé.
+  const get = (v, m, i) => { const a = B[v + '_' + m] || (m === 'best_match' ? B[v] : null), x = a ? a[i] : null; return x === undefined ? null : x; };
+  B.time.forEach((end, i) => { const m = chain.find(m => get('precipitation', m, i) !== null); if (m) out.push({ end, m, mm: get('precipitation', m, i), snow: (get('snowfall', m, i) || 0) > 0 }); });
+  return out;
+}
+const mins = t => Date.parse(t.slice(0, 16) + 'Z') / 60000, clock = m => { const d = new Date(m * 60000), k = d.getUTCMinutes(); return d.getUTCHours() + ' h' + (k ? ' ' + String(k).padStart(2, '0') : ''); };
+const span = m => { m = Math.max(5, Math.round(m / 5) * 5); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''); };
+const WET = .05; // mm par quart d'heure
+/* now : heure locale du lieu, « AAAA-MM-JJTHH:MM ». Rend { title, sub, slots } ou null. */
+function rainText(slots, now) {
+  const n = mins(now), S = (slots || []).filter(s => mins(s.end) > n).slice(0, 24); if (S.length < 4) return null;
+  const runs = []; let r = null;
+  S.forEach((s, i) => {
+    const wet = s.mm >= WET || (r && S[i + 1] && S[i + 1].mm >= WET); // un seul quart d'heure sec ne coupe pas l'épisode
+    if (!wet) { r = null; return; }
+    if (!r) runs.push(r = { from: mins(s.end) - 15, i0: i, max: 0, snow: 0, n: 0 });
+    r.to = mins(s.end); r.i1 = i; r.max = Math.max(r.max, s.mm * 4); r.snow += s.snow ? 1 : 0; r.n++;
+  });
+  const hours = Math.max(1, Math.round((mins(S[S.length - 1].end) - n) / 60)), kind = r => (r.snow > r.n / 2 ? 'Neige' : 'Pluie') + (r.max < 2.5 ? ' faible' : r.max < 7.6 ? ' modérée' : ' forte');
+  const last = S.length - 1, a = runs[0], b = runs[1];
+  if (!a) return { title: `Pas de pluie dans les ${hours} prochaines heures`, sub: '', slots: S, wet: false };
+  let title, sub;
+  if (a.i0 === 0) {
+    title = a.i1 === last ? `${kind(a)} pendant au moins ${hours} h` : `${kind(a)} encore ${span(a.to - n)}`;
+    sub = a.i1 === last ? '' : `Arrêt vers ${clock(a.to)}` + (b ? `, puis reprise vers ${clock(b.from)}` : '');
+  } else {
+    title = `${kind(a)} dans ${span(a.from - n)}`;
+    sub = `De ${clock(a.from)} ` + (a.i1 === last ? `à au moins ${clock(a.to)}` : `à ${clock(a.to)} environ, soit ${span(a.to - a.from)}`) + (b ? `. Reprise vers ${clock(b.from)}` : '');
+  }
+  return { title, sub, slots: S, wet: true };
+}
+
+/* ---- Qualité de l'air (CAMS, indice européen) ---- */
+const POLLEN = { alder_pollen: 'aulne', birch_pollen: 'bouleau', grass_pollen: 'graminées', mugwort_pollen: 'armoise', olive_pollen: 'olivier', ragweed_pollen: 'ambroisie' };
+const airUrl = (lat, lon) => 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + (+lat).toFixed(4) + '&longitude=' + (+lon).toFixed(4) + '&hourly=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,' + Object.keys(POLLEN) + '&timezone=auto&forecast_days=4';
+const AQI = [[20, 'Bon', '#2FA89A'], [40, 'Correct', '#63B25A'], [60, 'Modéré', '#E3B81F'], [80, 'Mauvais', '#EE7B3A'], [100, 'Très mauvais', '#D6405B'], [1e9, 'Extrêmement mauvais', '#8E3A9D']];
+const aqi = v => AQI.find(a => v <= a[0]);
+if (typeof module !== 'undefined') module.exports = { MODELS, CHAINS, chainFor, forecastUrl, mergeForecast, segments, summary, HOURLY, rainUrl, mergeRain, rainText, airUrl, aqi, RAIN15 };

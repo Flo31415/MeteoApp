@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Météo</title>
+<link rel="stylesheet" href="leaflet.css">
 <style>
 :root{--top:#CFE3F7;--bg:#F1F6FB;--card:#fff;--ink:#17202B;--soft:#536071;--line:#E3EAF1;--rain:#1F6FC4;--hot:#D9730D;--cloud:#A9B7C6;--cloud2:#8796A7;--moon:#7C8DB5}
 :root.dark{--top:#1B2A40;--bg:#10151D;--card:#1A212C;--ink:#EAF0F7;--soft:#A3B0C0;--line:#2A3442;--rain:#7DB8F5;--hot:#FFB45C;--cloud:#8D9DB0;--cloud2:#6A7A8D;--moon:#C9D4F0}
@@ -28,8 +29,8 @@ header{display:flex;align-items:center;height:64px}
 #msg{background:var(--card);border-radius:16px;padding:14px 16px;margin:8px 0 12px}
 #msg button{color:var(--rain);font-weight:500;min-height:44px;display:block}
 section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hidden}
-.tabs{display:flex;gap:4px;padding:12px 12px 0}
-.tabs button{padding:0 14px;height:40px;border-radius:20px;color:var(--soft);font-size:14px}
+.tabs{display:flex;gap:2px;padding:12px 10px 0;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;padding:0 12px;height:40px;border-radius:20px;color:var(--soft);font-size:14px}
 .tabs button[aria-selected=true]{background:var(--line);color:var(--ink);font-weight:500}
 .strip{overflow-x:auto;scrollbar-width:none;padding:0 8px 14px}.strip::-webkit-scrollbar{display:none}
 .strip>div{position:relative;display:flex;width:max-content}
@@ -45,6 +46,19 @@ section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hi
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;padding:20px}
 .grid small{display:block;color:var(--soft);font-size:14px}.grid b{font-size:22px;font-weight:400}.grid em{display:block;font-style:normal;color:var(--soft);font-size:14px}
 #upd{color:var(--soft);font-size:13px;text-align:center;width:100%;min-height:44px}
+#rain{padding:18px 20px 6px}#rain b{display:block;font-size:18px;font-weight:500}#rain p{margin:2px 0 0;color:var(--soft)}
+.bars{display:flex;align-items:flex-end;gap:2px;height:52px;margin-top:14px;border-bottom:1px solid var(--line)}.bars i{flex:1;background:var(--rain);border-radius:3px 3px 0 0}
+.ticks{display:flex;justify-content:space-between;color:var(--soft);font-size:13px;padding-top:4px}
+.link{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:52px;color:var(--rain);font-weight:500}
+#air{padding:18px 20px 20px}#air small{color:var(--soft);font-size:14px;display:block}.aq{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px}.aq b{font-size:22px;font-weight:400}.aq span{color:var(--soft)}
+.scale{position:relative;display:flex;gap:3px;margin-bottom:18px}.scale i{flex:1;height:8px;border-radius:4px}.scale u{position:absolute;top:-4px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--card);border:4px solid var(--ink)}
+.pol{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.pol b{font-size:18px;font-weight:400}#air p{margin:14px 0 0;color:var(--soft);font-size:14px}
+#fav{margin-right:-12px}.star{color:var(--soft)}.star[aria-pressed=true]{color:#E9A400}.star[aria-pressed=true] path{fill:currentColor}
+#radar{display:flex;flex-direction:column;overflow:hidden}#radar>.bar{padding:0 16px;flex:none;width:100%}#radar>div{max-width:none}#radar>.bar span{font-size:18px}
+#map{flex:1;max-width:none;margin:0;padding:0;background:var(--line);font:inherit;z-index:0}.base{filter:grayscale(.85) brightness(1.06) contrast(.9)}.dark .base{filter:grayscale(1) invert(1) brightness(.85) contrast(.85)}
+.leaflet-control-attribution{font-size:11px}.dark .leaflet-control-attribution{background:#1A212CCC;color:var(--soft)}.dark .leaflet-control-attribution a{color:var(--rain)}
+#rctl{flex:none;width:100%;padding:10px 16px 18px}.play{display:flex;align-items:center;gap:8px}.play input{height:44px;border:0;accent-color:var(--rain)}#rtime{font-weight:500}
+.leg{display:flex;align-items:center;gap:10px;color:var(--soft);font-size:13px}.leg i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#CFC9B8,#3FB6E8,#00699B,#FFE000,#FF7A00,#D00000)}
 .sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:2}
 .bar{display:flex;align-items:center;gap:8px;height:64px}
 .ic{width:48px;height:48px;display:grid;place-items:center;flex:none;margin-left:-12px}
@@ -52,7 +66,7 @@ input{font:inherit;font-size:18px;color:inherit;flex:1;height:48px;border:0;bord
 input:focus{outline:0;border-color:var(--rain)}input::placeholder{color:var(--soft)}
 .row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
 .row>button:first-child{flex:1;min-height:60px;display:flex;align-items:center;gap:14px}
-.row small{display:block;color:var(--soft)}.row .ic{margin:0 -12px 0 0;color:var(--soft)}
+.row small{display:block;color:var(--soft)}.row .ic{margin:0 -12px 0 0}
 h2{font-size:22px;font-weight:400;margin:8px 0 4px}h3{font-size:16px;font-weight:500;margin:24px 0 4px}
 .sheet p{color:var(--soft);margin:4px 0}.seg{padding:12px 0;border-bottom:1px solid var(--line)}.seg small{display:block;color:var(--soft);font-size:14px}
 a{color:var(--rain)}[hidden]{display:none!important}
@@ -60,14 +74,16 @@ a{color:var(--rain)}[hidden]{display:none!important}
 </head>
 <body>
 <main>
-  <header><button id="place" aria-label="Changer de lieu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span id="pname">Météo</span></button></header>
+  <header><button id="place" aria-label="Changer de lieu"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg><span id="pname">Météo</span></button><button id="fav" class="ic star" hidden></button></header>
   <div id="msg" role="status" hidden></div>
   <div id="view" hidden>
     <div class="now"><div id="temp"></div><div id="big"></div></div>
     <div id="cond"></div><div id="sub"></div>
     <button id="model"></button>
-    <section><div class="tabs" role="tablist"><button role="tab" data-k="t">Température</button><button role="tab" data-k="mm">Pluie (mm)</button><button role="tab" data-k="wind">Vent (km/h)</button></div><div class="strip" id="hours"></div></section>
+    <section id="rain"></section>
+    <section><div class="tabs" role="tablist"><button role="tab" data-k="t">Température</button><button role="tab" data-k="mm">Pluie (mm)</button><button role="tab" data-k="wind">Vent (km/h)</button><button role="tab" data-k="air">Air</button></div><div class="strip" id="hours"></div></section>
     <section id="days"></section>
+    <section id="air"></section>
     <section class="grid" id="info"></section>
     <button id="upd"></button>
   </div>
@@ -80,6 +96,12 @@ a{color:var(--rain)}[hidden]{display:none!important}
   <div class="bar"><button class="ic" data-close aria-label="Retour"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button></div>
   <div id="mbody"></div>
 </div></div>
+<div class="sheet" id="radar" hidden>
+  <div class="bar"><button class="ic" data-close aria-label="Retour"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button><span>Radar de pluie</span></div>
+  <div id="map"></div>
+  <div id="rctl"><div id="rtime" role="status"></div><div class="play"><button class="ic" id="rplay" aria-label="Lire"></button><input type="range" id="rpos" min="0" max="0" value="0" aria-label="Heure de l'image radar"></div><div class="leg">Faible<i></i>Forte</div></div>
+</div>
+<script src="leaflet.js"></script>
 <script src="models.js"></script>
 <script>
 const $ = i => document.getElementById(i), N = window.AndroidApp;
@@ -87,7 +109,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const fr = (x, d = 0) => x.toLocaleString('fr-FR', { maximumFractionDigits: d }), deg = x => (Math.round(x) || 0) + '°';
-let place = load('place', null), saved = load('saved', []), data = null, tab = 't', openDay = null, seq = 0, locating = false;
+let place = load('place', null), favs = load('favs', []), saved = load('saved', []), data = null, tab = 't', openDay = null, seq = 0, locating = false;
 
 /* ---- Icônes ---- */
 const SUN = (x, y, r) => `<g fill="#F7B21B" stroke="#F7B21B" stroke-width="2.6" stroke-linecap="round"><circle cx="${x}" cy="${y}" r="${r}" stroke="none"/>${[...Array(8)].map((_, i) => { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); return `<path d="M${x + c * (r + 4)} ${y + s * (r + 4)}L${x + c * (r + 7.5)} ${y + s * (r + 7.5)}"/>`; }).join('')}</g>`;
@@ -125,11 +147,31 @@ function strip(hours, k, nowFirst) {
     const d = p.map((q, i) => i ? `C${p[i - 1][0] + W / 2} ${p[i - 1][1]} ${q[0] - W / 2} ${q[1]} ${q[0]} ${q[1]}` : `M${q}`).join('');
     over = `<svg class="curve" width="${W * hours.length}" height="110"><path d="${d}" fill="none" stroke="var(--hot)" stroke-width="2.5" stroke-linecap="round"/>${p.map((q, i) => `<text x="${q[0]}" y="${q[1] - 10}">${deg(hours[i].t)}</text>`).join('')}</svg>`;
   } else if (k === 'mm') over = `<svg class="curve" width="${W * hours.length}" height="110">${hours.map((h, i) => { const b = h.mm / top * 46; return `<rect x="${i * W + 14}" y="${100 - b}" width="28" height="${b}" rx="4" fill="var(--rain)"/><text x="${i * W + 28}" y="${92 - b}">${h.mm ? h.mm < .1 ? '<0,1' : fr(h.mm, 1) : '0'}</text>`; }).join('')}</svg>`;
+  else if (k === 'air') over = `<svg class="curve" width="${W * hours.length}" height="110">${hours.map((h, i) => { const v = airAt(h.time, 'european_aqi'); if (v === null) return `<text x="${i * W + 28}" y="92">–</text>`; const b = 6 + Math.min(v, 120) / 120 * 50; return `<rect x="${i * W + 14}" y="${100 - b}" width="28" height="${b}" rx="4" fill="${aqi(v)[2]}"/><text x="${i * W + 28}" y="${92 - b}">${Math.round(v)}</text>`; }).join('')}</svg>`;
   else over = `<svg class="curve" width="${W * hours.length}" height="110">${hours.map((h, i) => h.wind === null ? '' : `<path transform="translate(${i * W + 28} 48) rotate(${h.dir + 180})" d="M0-11 7 9 0 5-7 9z" fill="var(--soft)"/><text x="${i * W + 28}" y="86">${fr(h.wind)}</text>`).join('')}</svg>`;
   return `<div>${over}${hours.map((h, i) => `<div class="h"><div class="plot" style="height:112px"></div>${icon(h.code, h.day, 34)}<div class="pr">${h.prob >= 10 ? Math.round(h.prob / 5) * 5 + ' %' : ''}</div><div>${i === 0 && nowFirst ? 'Maint.' : h.time.endsWith('T00:00') && !nowFirst ? '0 h' : h.time.endsWith('T00:00') ? cap(dayName(h.time.slice(0, 10))) : hh(h.time)}</div></div>`).join('')}</div>`;
 }
+const airAt = (t, v) => { const H = data.air && data.air.hourly, i = H ? H.time.indexOf(t) : -1, x = i < 0 || !H[v] ? null : H[v][i]; return x === undefined ? null : x; };
+function renderRain(now) {
+  const r = rainText(data.rain, now);
+  let h = r ? `<b>${r.title}</b>${r.sub ? `<p>${r.sub}</p>` : ''}` : '<b>Pluie des prochaines heures indisponible</b>';
+  if (r && r.wet) {
+    const top = Math.max(.6, ...r.slots.map(s => s.mm)), n = r.slots.length, at = i => clock(mins(r.slots[i].end) - 15);
+    h += `<div class="bars" aria-hidden="true">${r.slots.map(s => `<i style="height:${s.mm >= WET ? Math.max(4, s.mm / top * 50) : 0}px"></i>`).join('')}</div><div class="ticks"><span>Maint.</span><span>${at(n >> 2)}</span><span>${at(n >> 1)}</span><span>${at(3 * n >> 2)}</span><span>${clock(mins(r.slots[n - 1].end))}</span></div>`;
+  }
+  $('rain').innerHTML = h + '<button class="link" data-radar><span>Voir le radar</span><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg></button>';
+}
+function renderAir(key) {
+  const v = airAt(key, 'european_aqi'); $('air').hidden = v === null; if (v === null) return;
+  const a = aqi(v), i = AQI.indexOf(a), lo = i * 20, pos = (Math.min(i, 5) + Math.min(1, (v - lo) / 20)) / 6 * 100, H = data.air.hourly;
+  const pol = [['PM2,5', 'pm2_5'], ['PM10', 'pm10'], ['NO₂', 'nitrogen_dioxide'], ['Ozone', 'ozone']].map(([n, k]) => { const x = airAt(key, k); return `<div><small>${n}</small><b>${x === null ? '–' : fr(x, x < 10 ? 1 : 0)}</b></div>`; }).join('');
+  const day = d => Math.max(...H.time.map((t, i) => t.startsWith(d) && H.european_aqi[i] !== null ? H.european_aqi[i] : -1)), tom = new Date(Date.parse(key.slice(0, 10) + 'T12:00Z') + 864e5).toISOString().slice(0, 10), m = day(tom);
+  const pl = Object.keys(POLLEN).map(k => [POLLEN[k], Math.max(0, ...H.time.map((t, i) => t.startsWith(key.slice(0, 10)) && H[k] ? H[k][i] || 0 : 0))]).filter(x => x[1] >= 1).sort((x, y) => y[1] - x[1]);
+  $('air').innerHTML = `<small>Qualité de l'air</small><div class="aq"><b>${a[1]}</b><span>indice ${Math.round(v)}</span></div><div class="scale" aria-hidden="true">${AQI.map(x => `<i style="background:${x[2]}"></i>`).join('')}<u style="left:${Math.min(98, Math.max(2, pos))}%"></u></div><div class="pol">${pol}</div><p>En µg/m³.${m >= 0 ? ` Demain, au plus haut : ${aqi(m)[1].toLowerCase()} (${Math.round(m)}).` : ''}</p>${pl.length ? `<p>Pollens aujourd'hui, en grains/m³ : ${pl.map(x => `${x[0]} ${fr(x[1])}`).join(', ')}.</p>` : ''}`;
+}
 function render() {
   $('pname').textContent = place ? place.name : 'Choisir un lieu';
+  $('fav').hidden = !place; if (place) setStar($('fav'), isFav(place));
   if (!data) { $('view').hidden = true; applyTheme(); return; }
   const f = data.f, now = localISO(), key = now.slice(0, 13) + ':00', i = f.hours.findIndex(h => h.time === key);
   if (i < 0) { $('view').hidden = true; if ($('msg').hidden) say('Les prévisions enregistrées sont trop anciennes.', true); applyTheme(); return; }
@@ -142,6 +184,7 @@ function render() {
   $('model').innerHTML = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.200v4M8 4.500v.6" stroke-linecap="round"/></svg>${esc(m[0])} · ${esc(m[1])}`;
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.k === tab));
   $('hours').innerHTML = strip(f.hours.slice(i, i + 36), tab, true);
+  renderRain(now.slice(0, 16)); renderAir(key);
   const days = f.days.filter(d => d.date >= now.slice(0, 10)).map(d => {
     if (d.date !== now.slice(0, 10)) return d;
     const s = summary(d.h.filter(x => x.time >= key)); return { ...d, code: s.code, prob: s.prob }; // seulement ce qui reste de la journée
@@ -177,14 +220,17 @@ async function getJSON(u) {
 }
 async function refresh(force) {
   if (!place) return openSearch();
-  if (!force && data && Date.now() - data.at < 15 * 60000) return render();
+  if (!force && data && data.rain !== undefined && Date.now() - data.at < 15 * 60000) return render();
   const id = ++seq, p = place; $('upd').textContent = 'Actualisation…'; if (!data) say('Chargement des prévisions…');
   try {
     let chain = chainFor(p.lat, p.lon, p.cc), j;
     // Si un modèle est retiré du service, on retombe sur les modèles mondiaux.
     try { j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e) { if (e.status !== 400) throw e; try { chain = ['ecmwf_ifs', 'best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e2) { if (e2.status !== 400) throw e2; chain = ['best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } }
+    const ru = rainUrl(p.lat, p.lon, p.cc), [rain, air] = await Promise.all([
+      getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(() => null),
+      getJSON(airUrl(p.lat, p.lon)).catch(() => null)]);
     if (id !== seq) return;
-    data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain) }; save('data', data); say(''); render();
+    data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain), rain, air }; save('data', data); say(''); render();
   } catch (e) {
     if (id !== seq) return;
     say(e.status === 429 ? 'Trop de demandes pour le moment. Réessaie plus tard.' : data ? 'Pas de connexion. Voici les dernières prévisions reçues.' : 'Impossible de charger les prévisions. Vérifie ta connexion.', true); render();
@@ -194,7 +240,7 @@ const keyOf = p => (+p.lat).toFixed(3) + ',' + (+p.lon).toFixed(3);
 function setPlace(p) {
   const same = place && keyOf(place) === keyOf(p); place = p; save('place', p);
   if (!same) { data = null; openDay = null; }
-  if (!p.here) { saved = [p, ...saved.filter(s => keyOf(s) !== keyOf(p))].slice(0, 12); save('saved', saved); }
+  if (!p.here) { saved = [p, ...saved.filter(s => keyOf(s) !== keyOf(p))].slice(0, 6); save('saved', saved); }
   closeSheets(); render(); refresh(!same);
 }
 function locate() {
@@ -214,10 +260,21 @@ function onLocationError(why) {
 let results = [], timer, qseq = 0;
 const PIN = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--rain)" stroke-width="2"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="var(--rain)"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
 function openSheet(id) { closeSheets(); $(id).hidden = false; $(id).scrollTop = 0; document.body.style.overflow = 'hidden'; applyTheme(); }
-function closeSheets() { document.querySelectorAll('.sheet').forEach(s => s.hidden = true); document.body.style.overflow = ''; document.activeElement?.blur(); applyTheme(); }
-function openSearch() { openSheet('search'); $('q').value = ''; showSaved(); if (place) $('q').focus(); }
-function rows(list, del) { return list.map((p, i) => `<div class="row"><button data-i="${i}"><span>${esc(p.name)}<small>${esc(p.sub || '')}</small></span></button>${del ? `<button class="ic" data-del="${i}" aria-label="Retirer ${esc(p.name)}"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 5l10 10M15 5 5 15"/></svg></button>` : ''}</div>`).join(''); }
-function showSaved() { results = saved; $('list').innerHTML = `<div class="row"><button data-here>${PIN}<span>Ma position</span></button></div>` + rows(saved, true); }
+function closeSheets() { if (playing) stopPlay(); document.querySelectorAll('.sheet').forEach(s => s.hidden = true); document.body.style.overflow = ''; document.activeElement?.blur(); applyTheme(); }
+function openSearch() { openSheet('search'); $('q').value = ''; showSaved(); if (place && !favs.length && !saved.length) $('q').focus(); }
+const STAR = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.500l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>';
+const isFav = p => favs.some(s => keyOf(s) === keyOf(p));
+function setStar(b, on) { b.innerHTML = STAR; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Retirer des favoris' : 'Ajouter aux favoris'); }
+function toggleFav(p) {
+  if (isFav(p)) favs = favs.filter(s => keyOf(s) !== keyOf(p)); else { const { here, ...q } = p; favs = [...favs, q]; }
+  save('favs', favs);
+}
+$('fav').onclick = () => { toggleFav(place); setStar($('fav'), isFav(place)); };
+function rows(list, off = 0) { return list.map((p, i) => `<div class="row"><button data-i="${off + i}"><span>${esc(p.name)}<small>${esc(p.sub || '')}</small></span></button><button class="ic star" data-star="${off + i}" aria-pressed="${isFav(p)}" aria-label="${isFav(p) ? 'Retirer' : 'Ajouter'} ${esc(p.name)} ${isFav(p) ? 'des' : 'aux'} favoris">${STAR}</button></div>`).join(''); }
+function showSaved() {
+  const rec = saved.filter(p => !isFav(p)); results = [...favs, ...rec];
+  $('list').innerHTML = `<div class="row"><button data-here>${PIN}<span>Ma position</span></button></div>` + (favs.length ? '<h3>Favoris</h3>' + rows(favs) : '') + (rec.length ? '<h3>Récents</h3>' + rows(rec, favs.length) : '') + (favs.length ? '' : "<p style=\"margin-top:16px\">Touche l'étoile d'une ville pour l'ajouter à tes favoris.</p>");
+}
 $('q').oninput = () => {
   clearTimeout(timer); const q = $('q').value.trim(), id = ++qseq; if (q.length < 2) return showSaved();
   timer = setTimeout(async () => {
@@ -232,7 +289,11 @@ $('q').onkeydown = e => { if (e.key === 'Enter') $('q').blur(); };
 $('list').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if ('here' in b.dataset) return locate();
-  if (b.dataset.del) { saved.splice(+b.dataset.del, 1); save('saved', saved); return showSaved(); }
+  if (b.dataset.star) {
+    const p = results[+b.dataset.star]; toggleFav(p); render();
+    if ($('q').value.trim().length < 2) showSaved(); else setStar(b, isFav(p));
+    return;
+  }
   setPlace(results[+b.dataset.i]);
 };
 
@@ -241,12 +302,50 @@ function openModels() {
   const now = localISO().slice(0, 13) + ':00', hs = data.f.hours.filter(h => h.time >= now);
   const when = s => { const d = t => dayName(t.slice(0, 10), true) + ' à ' + hh(t); return s.from === now ? `Jusqu'à ${d(s.to)}` : `De ${d(s.from)} à ${d(s.to)}`.replace(/^De ([^à]+à \d+ h) à /, 'Du $1 au '); };
   const list = k => segments(hs, k).map(s => { const m = MODELS[s.model]; return `<div class="seg">${esc(m[0])} · ${m[2] === 'variable' ? 'maille variable' : 'maille de ' + m[2]}<small>${esc(m[1])}</small><small>${when(s)}</small></div>`; }).join('');
-  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><p>Données : <a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0) et services météo nationaux.</p>`;
+  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><h3>Pluie des prochaines heures</h3><p>${data.rain && data.rain.length ? esc(RAIN15[data.rain[0].m]) + ", par quart d'heure." : 'Indisponible.'} C'est une prévision de modèle, pas une lecture du radar : pour une averse isolée, vérifie sur le radar.</p><h3>Qualité de l'air</h3><p>Indice européen horaire, modèle CAMS de Copernicus (maille d'environ 11 km en Europe). Il ne voit pas la pollution d'une rue précise.</p><h3>Sources</h3><p><a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0), services météo nationaux, CAMS ENSEMBLE, <a href="https://www.rainviewer.com/">Rain Viewer</a>, IGN.</p>`;
   openSheet('models');
 }
 
+/* ---- Radar ---- */
+let map, dot, frames = [], layers = {}, cur = 0, playing = null, rseq = 0;
+const ICO = { play: '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>', pause: '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>' };
+async function openRadar() {
+  openSheet('radar'); stopPlay(); const id = ++rseq, at = [place.lat, place.lon];
+  if (!map) {
+    map = L.map('map', { zoomControl: false, minZoom: 4, maxZoom: 10, attributionControl: true }); map.attributionControl.setPrefix(false);
+    const ign = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
+    // Hors de France, la carte de l'IGN s'arrête au zoom 6 : elle est alors agrandie.
+    L.tileLayer(ign, { className: 'base', maxNativeZoom: 6, maxZoom: 10, zIndex: 1, attribution: '© IGN' }).addTo(map);
+    L.tileLayer(ign, { className: 'base', minZoom: 7, maxZoom: 10, zIndex: 2, bounds: [[41.2, -5.3], [51.2, 9.7]] }).addTo(map);
+    dot = L.circleMarker(at, { radius: 7, color: '#fff', weight: 3, fillColor: '#D9304F', fillOpacity: 1 }).addTo(map);
+  }
+  map.invalidateSize(); map.setView(at, 7, { animate: false }); dot.setLatLng(at);
+  $('rtime').textContent = 'Chargement du radar…';
+  try {
+    const j = await getJSON('https://api.rainviewer.com/public/weather-maps.json'); if (id !== rseq) return;
+    Object.values(layers).forEach(l => l.remove()); layers = {};
+    // Dernière heure seulement : le service limite le nombre d'images par minute.
+    frames = j.radar.past.slice(-7).map(f => ({ t: f.time, url: j.host + f.path })); if (!frames.length) throw 0;
+    $('rpos').max = frames.length - 1; showFrame(frames.length - 1);
+  } catch { if (id === rseq) { frames = []; $('rtime').textContent = 'Radar indisponible. Vérifie ta connexion.'; } }
+}
+function layer(i) {
+  return layers[i] ||= L.tileLayer(frames[i].url + '/512/{z}/{x}/{y}/2/1_1.png', { tileSize: 512, zoomOffset: -1, maxNativeZoom: 8, maxZoom: 10, opacity: 0, zIndex: 5, attribution: '<a href="https://www.rainviewer.com/">Weather data by Rain Viewer</a>' }).addTo(map);
+}
+function showFrame(i) {
+  cur = i; layer(i); Object.entries(layers).forEach(([k, l]) => l.setOpacity(+k === i ? .75 : 0)); $('rpos').value = i;
+  const ago = Math.max(0, Math.round((Date.now() / 1000 - frames[i].t) / 60)); $('rtime').textContent = `${new Date(frames[i].t * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · il y a ${ago} min`;
+}
+function stopPlay() { clearInterval(playing); playing = null; $('rplay').innerHTML = ICO.play; $('rplay').setAttribute('aria-label', 'Lire'); }
+$('rplay').onclick = () => {
+  if (playing) return stopPlay(); if (!frames.length) return;
+  frames.forEach((_, i) => layer(i)); $('rplay').innerHTML = ICO.pause; $('rplay').setAttribute('aria-label', 'Pause');
+  playing = setInterval(() => showFrame((cur + 1) % frames.length), 700);
+};
+$('rpos').oninput = e => { stopPlay(); if (frames.length) showFrame(+e.target.value); };
+
 /* ---- Actions ---- */
-$('place').onclick = openSearch; $('model').onclick = openModels; $('upd').onclick = () => refresh(true);
+$('rain').onclick = e => { if (e.target.closest('[data-radar]')) openRadar(); }; $('place').onclick = openSearch; $('model').onclick = openModels; $('upd').onclick = () => refresh(true);
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
 document.querySelector('.tabs').onclick = e => { const k = e.target.dataset.k; if (k) { const x = $('hours').scrollLeft; tab = k; render(); $('hours').scrollLeft = x; } };
 $('days').onclick = e => { const b = e.target.closest('.day'); if (b) { openDay = openDay === b.dataset.d ? null : b.dataset.d; render(); } };
