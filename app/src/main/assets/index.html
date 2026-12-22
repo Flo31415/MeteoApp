@@ -44,8 +44,8 @@ section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hi
 .day .pr{color:var(--rain);font-size:13px;font-weight:500;text-align:right;padding-right:8px}
 .day .pr small{display:block;color:var(--soft);font-weight:400;font-size:12px;white-space:nowrap}
 #long{padding:18px 20px}#long>small{color:var(--soft);font-size:14px;display:block}#long>b{font-size:22px;font-weight:400}#long p{margin:2px 0 12px;color:var(--soft);font-size:14px}#long p:last-child{margin:12px 0 0}
-.lr{display:grid;grid-template-columns:76px 1fr 62px 66px;align-items:center;min-height:34px;font-variant-numeric:tabular-nums}.lr span:last-child{color:var(--soft);font-size:13px}.lr span{text-align:right;white-space:nowrap}.lr span:first-child{text-align:left}.lr div{position:relative;height:10px;border-radius:5px;background:var(--line);overflow:hidden}.lr i{position:absolute;top:0;bottom:0;left:0;background:var(--rain);border-radius:5px}.lr i:first-child{opacity:.32}
-#pull{position:fixed;top:0;left:50%;width:44px;height:44px;margin:0 -22px;border-radius:50%;background:var(--card);color:var(--rain);box-shadow:0 2px 8px #0004;display:grid;place-items:center;transform:translateY(-60px);z-index:1}#pull.back{transition:transform .2s}#pull.spin svg{animation:turn .8s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
+.lr{display:grid;grid-template-columns:96px 1fr 76px 58px;align-items:center;min-height:34px;font-variant-numeric:tabular-nums}.lr span:last-child{color:var(--soft);font-size:13px}.lr span{text-align:right;white-space:nowrap}.lr span:first-child{text-align:left}.lr div{position:relative;height:10px;border-radius:5px;background:var(--line);overflow:hidden}.lr i{position:absolute;top:0;bottom:0;left:0;background:var(--rain);border-radius:5px}.lr i:first-child{opacity:.32}
+#pull{position:fixed;top:0;left:50%;width:44px;height:44px;margin:0 -22px;border-radius:50%;background:var(--card);color:var(--rain);box-shadow:0 2px 8px #0004;display:grid;place-items:center;transform:translateY(-60px);z-index:1;opacity:0}#pull.on{opacity:1}#pull.back{transition:transform .2s}#pull.spin svg{animation:turn .8s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
 .day .tt{text-align:right;font-variant-numeric:tabular-nums}.day .tt i{font-style:normal;color:var(--soft);display:inline-block;width:42px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;padding:20px}
 .grid small{display:block;color:var(--soft);font-size:14px}.grid b{font-size:22px;font-weight:400}.grid em{display:block;font-style:normal;color:var(--soft);font-size:14px}
@@ -177,6 +177,7 @@ function renderRain(now) {
   const r = rainText(data.rain, now, data.obs);
   let h = r ? `<b>${r.title}</b>${r.sub ? `<p>${r.sub}</p>` : ''}` : data.rain === undefined ? '<b>Pluie à venir : chargement…</b>' : '<b>Pluie des prochaines heures indisponible</b>';
   if (r && checking && !data.obs) h = `<b>${r.title}</b><p>Vérification sur le radar…</p>`;
+  else if (r && checking && data.obs.rough) h = `<b>${r.title}</b><p>D'après un premier radar. Vérification sur le radar détaillé…</p>`;
   if (r && r.wet) {
     const top = Math.max(.6, ...r.slots.map(s => s.mm)), n = r.slots.length, at = i => clock(mins(r.slots[i].end) - 15);
     h += `<div class="bars" aria-hidden="true">${r.slots.map(s => `<i style="height:${s.mm >= WET ? Math.max(4, s.mm / top * 50) : 0}px"></i>`).join('')}</div><div class="ticks"><span>Maint.</span><span>${at(n >> 2)}</span><span>${at(n >> 1)}</span><span>${at(3 * n >> 2)}</span><span>${clock(mins(r.slots[n - 1].end))}</span></div>`;
@@ -277,10 +278,11 @@ async function loadRain(p, id, src = rainSources(p)) {
   if (rainBusy === id) return; rainBusy = id; checking = true;
   const off = data.f.offset, got = {}, wait = ms => new Promise(r => setTimeout(r, ms)), hourly = hourSlots(data.f.hours, localISO().slice(0, 16));
   const all = Object.entries(src).map(([k, q]) => q.then(v => { got[k] = v; }));
+  let keyed = false; import('./mf.js').then(F => { keyed = F.getKey() && F.inside(p.lat, p.lon); }).catch(() => {});
   const put = last => {
     if (id !== seq || !data) return; const { model, rad, near, fine, quick } = got, obs = fine || quick, base = model || hourly;
     checking = !last; const S = near?.length ? joinRain(base, near, off) : rad ? fuseRain(base, rad, off) : base;
-    Object.assign(data, { rain: S, obs: obs ? { ...obs, at: new Date(obs.t + off * 1000).toISOString().slice(0, 16) } : null }); if (last) data.rainAt = Date.now();
+    Object.assign(data, { rain: S, obs: obs ? { ...obs, rough: !fine && !!keyed, at: new Date(obs.t + off * 1000).toISOString().slice(0, 16) } : null }); if (last) data.rainAt = Date.now();
     save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x;
   };
   try {
@@ -431,13 +433,14 @@ document.querySelector('.tabs').onclick = e => { const k = e.target.dataset.k; i
   addEventListener('touchstart', e => { on = e.touches.length === 1 && free() ? 1 : 0; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; d = 0; }, { passive: true });
   addEventListener('touchmove', e => {
     if (!on || e.touches.length > 1) return; const y = e.touches[0].clientY - y0, x = Math.abs(e.touches[0].clientX - x0);
-    if (on === 1) { if (Math.abs(y) < 8 && x < 8) return; if (y <= x || !free()) { on = 0; return; } on = 2; P.classList.remove('back'); }
+    if (on === 1) { if (Math.abs(y) < 8 && x < 8) return; if (y <= x || !free()) { on = 0; return; } on = 2; P.classList.remove('back'); P.classList.add('on'); }
     if (e.cancelable) e.preventDefault(); d = Math.max(0, y); put(Math.min(96, d * .5) - 50);
   }, { passive: false });
+  const hide = () => setTimeout(() => { if (!on && !busy) P.classList.remove('on'); }, 250);
   const up = async e => {
-    if (on !== 2) return; on = 0; P.classList.add('back'); if (d < 130 || e.type === 'touchcancel') return put(-60);
+    if (on !== 2) return; on = 0; P.classList.add('back'); if (d < 130 || e.type === 'touchcancel') { put(-60); return hide(); }
     busy = true; put(28); P.classList.add('spin');
-    await Promise.race([refresh(true), new Promise(r => setTimeout(r, 15000))]).catch(() => {}); busy = false; P.classList.remove('spin'); put(-60);
+    await Promise.race([refresh(true), new Promise(r => setTimeout(r, 15000))]).catch(() => {}); busy = false; P.classList.remove('spin'); put(-60); hide();
   };
   addEventListener('touchend', up); addEventListener('touchcancel', up);
 }
