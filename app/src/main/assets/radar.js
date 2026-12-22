@@ -1,0 +1,174 @@
+/* Radar : dernière heure observée, heure suivante extrapolée, puis modèles météo. Monde entier. */
+import * as maplibregl from './lib/maplibre-gl.mjs';
+import { decode, paint, flowOf, advect, fromRate } from './radar-core.js';
+
+const S3 = 'https://openmeteo.s3.amazonaws.com/data_spatial/', N = 1024, EMPTY = new Uint8Array(N * N);
+/* Modèles publiés sous forme de carte, du plus fin au plus large ; l'IFS couvre le monde entier. */
+const SPATIAL = [
+  ['FR MC AD BE LU ES DE', 'meteofrance_arome_france_hd', 'AROME HD'], ['CH LI', 'meteoswiss_icon_ch1', 'ICON-CH1'], ['AT', 'geosphere_claef_austria', 'C-LAEF'],
+  ['CZ', 'chmi_aladin_cz_1km', 'ALADIN CZ'], ['PL SK HU SI HR', 'chmi_aladin_central_europe_2km', 'ALADIN'], ['GB IE IM JE GG', 'ukmo_uk_deterministic_2km', 'UKV'],
+  ['NL', 'knmi_harmonie_arome_netherlands', 'HARMONIE NL'], ['DK IS FO', 'dmi_harmonie_arome_europe', 'HARMONIE'], ['NO SE FI', 'metno_nordic_pp', 'Nordic'],
+  ['IT SM VA', 'italia_meteo_arpae_icon_2i', 'ICON-2I'], ['US', 'ncep_hrrr_conus', 'HRRR'], ['CA', 'cmc_gem_hrdps', 'HRDPS'], ['JP', 'jma_msm', 'MSM']];
+const WORLD = ['ecmwf_ifs', 'IFS'];
+
+let map, styled = null, marker, ui, place, cc, offset, seq = 0, region = null, steps = [], cur = 0, want = 0, playing = null, om = null, abort = null;
+const canvas = document.createElement('canvas'); canvas.width = canvas.height = N;
+const ctx = canvas.getContext('2d'), image = ctx.createImageData(N, N);
+
+const lonX = l => (l + 180) / 360, latY = l => { const r = Math.max(-85, Math.min(85, l)) * Math.PI / 180; return (1 - Math.asinh(Math.tan(r)) / Math.PI) / 2; };
+const xLon = x => x * 360 - 180, yLat = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
+/* Zone calculée : 2×2 tuiles de 512 px autour du centre de la carte. */
+function regionAt(lng, lat, zoom) {
+  // La carte n'accepte pas d'image à cheval sur la ligne de changement de date.
+  const z = Math.max(2, Math.min(6, Math.round(zoom) - 1)), n = 2 ** z, x = Math.max(0, Math.min(n - 2, Math.round((lonX(lng) % 1 + 1) % 1 * n) - 1)), y = Math.max(0, Math.min(n - 2, Math.round(latY(lat) * n) - 1));
+  return { z, n, x, y, id: [z, x, y].join('/') };
+}
+const corners = r => { const w = xLon(r.x / r.n), e = xLon((r.x + 2) / r.n), a = yLat(r.y / r.n), b = yLat((r.y + 2) / r.n); return [[w, a], [e, a], [e, b], [w, b]]; };
+
+async function get(u, signal) { for (let n = 0; ; n++) try { return await fetch(u, { signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(8000 + 6000 * n)]) : signal }); } catch (e) { if (signal.aborted || n > 1) throw e; } }
+async function json(u, signal) { const r = await get(u, signal); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function bitmap(u, signal) { const r = await get(u, signal); if (!r.ok) throw new Error(r.status); return createImageBitmap(await r.blob()); }
+
+async function tiles(r, url, signal) {
+  const c = new OffscreenCanvas(N, N), g = c.getContext('2d', { willReadFrequently: true });
+  await Promise.all([0, 1, 2, 3].map(async i => { const dx = i & 1, dy = i >> 1, b = await bitmap(url(((r.x + dx) % r.n + r.n) % r.n, r.y + dy), signal); g.drawImage(b, dx * 512, dy * 512, 512, 512); }));
+  return g.getImageData(0, 0, N, N).data;
+}
+
+/* ---- Modèles ---- */
+async function library() {
+  if (!om) om = import('./lib/om/index.mjs').then(M => ({ M, reader: M.getProtocolInstance(M.defaultOmProtocolSettings).omFileReader })).catch(e => { om = null; throw e; });
+  return om;
+}
+const meta = {};
+async function latest(model, signal) { const m = meta[model]; if (m && Date.now() - m.at < 15 * 60000) return m.j; const j = await json(S3 + model + '/latest.json', signal); meta[model] = { at: Date.now(), j }; return j; }
+const two = x => String(x).padStart(2, '0');
+function fileOf(model, ref, t) {
+  const a = new Date(ref), b = new Date(t);
+  return `${S3}${model}/${a.getUTCFullYear()}/${two(a.getUTCMonth() + 1)}/${two(a.getUTCDate())}/${two(a.getUTCHours())}${two(a.getUTCMinutes())}Z/${b.getUTCFullYear()}-${two(b.getUTCMonth() + 1)}-${two(b.getUTCDate())}T${two(b.getUTCHours())}${two(b.getUTCMinutes())}.om`;
+}
+const Q = 256;
+/* Lit un modèle sur la zone et l'échantillonne en Q×Q (mm/h). NaN hors du domaine. */
+async function sample(model, t, r, signal) {
+  const { M, reader } = await library(), dom = M.domainOptions.find(d => d.value === model), j = await latest(model, signal);
+  if (!dom || !j.valid_times.some(v => Date.parse(v) === t)) return null;
+  const [[w, north], , [e, south]] = corners(r), wrap = w < -180 || e > 180;
+  const g0 = M.GridFactory.create(dom.grid), ranges = wrap ? null : g0.getCoveringRanges(south, w, north, e);
+  if (ranges && ranges.some(x => !(x.end > x.start))) return null;
+  const { values } = await reader.readVariable(fileOf(model, j.reference_time, t), 'precipitation', ranges, signal, { deltaTimeHours: 1, domain: dom });
+  if (!values) return null;
+  const g = M.GridFactory.create(dom.grid, ranges), out = new Float32Array(Q * Q);
+  for (let y = 0; y < Q; y++) { const lat = yLat((r.y + (y + .5) * 2 / Q) / r.n); for (let x = 0; x < Q; x++) { let lon = xLon((r.x + (x + .5) * 2 / Q) / r.n); lon = ((lon + 540) % 360) - 180; out[y * Q + x] = g.getLinearInterpolatedValue(values, lat, lon); } if (y % 32 === 31) await 0; }
+  return out;
+}
+function enlarge(a) { // Q×Q mm/h -> N×N niveaux, interpolation bilinéaire
+  const out = new Uint8Array(N * N), f = Q / N;
+  for (let y = 0; y < N; y++) { const Y = Math.max(0, Math.min(Q - 1.001, (y + .5) * f - .5)), j = Y | 0, v = Y - j; for (let x = 0; x < N; x++) { const X = Math.max(0, Math.min(Q - 1.001, (x + .5) * f - .5)), i = X | 0, u = X - i, q = j * Q + i; const r = (a[q] * (1 - u) + a[q + 1] * u) * (1 - v) + (a[q + Q] * (1 - u) + a[q + Q + 1] * u) * v; out[y * N + x] = r >= .1 ? fromRate(r) : 0; } }
+  return out;
+}
+async function modelGrid(s, r, signal) {
+  let a = null, name = null;
+  if (r.fine) { try { a = await sample(r.fine[0], s.t, r, signal); name = r.fine[1]; } catch (e) { if (signal.aborted) throw e; } }
+  let holes = a ? 0 : Q * Q; if (a) for (const v of a) if (!(v >= 0)) holes++;
+  if (holes > Q * Q * .01) {
+    const b = await sample(WORLD[0], s.t, r, signal); if (!b && !a) throw new Error('modèle');
+    if (!a || holes > Q * Q * .98) { a = b; name = WORLD[1]; } else if (b) { for (let i = 0; i < a.length; i++) if (!(a[i] >= 0)) a[i] = b[i]; name += ' et ' + WORLD[1]; }
+  }
+  for (let i = 0; i < a.length; i++) if (!(a[i] >= 0)) a[i] = 0;
+  s.model = name; return enlarge(a);
+}
+
+/* ---- Étapes ---- */
+async function covered(c, signal) { // y a-t-il un radar à cet endroit ?
+  const z = 6, n = 64, X = ((lonX(c.lng) % 1 + 1) % 1) * n, Y = latY(c.lat) * n;
+  const b = await bitmap(`https://tilecache.rainviewer.com/v2/coverage/0/256/${z}/${Math.floor(X)}/${Math.floor(Y)}/0/0_0.png`, signal), g = new OffscreenCanvas(1, 1).getContext('2d');
+  g.drawImage(b, -Math.floor((X % 1) * 256), -Math.floor((Y % 1) * 256)); return g.getImageData(0, 0, 1, 1).data[3] < 128;
+}
+async function build(r) {
+  const id = ++seq; abort?.abort(); abort = new AbortController(); const signal = abort.signal;
+  const keepT = steps[cur]?.t, first = !region; region = r; ui.time.textContent = 'Chargement du radar…'; ui.note.textContent = '';
+  const near = regionAt(place.lon, place.lat, map.getZoom()).id === r.id, m = map.getCenter();
+  const code = near ? cc : chainCountry(m.lat, m.lng); r.fine = (SPATIAL.find(s => s[0].split(' ').includes(code)) || []).slice(1); if (!r.fine.length) r.fine = null;
+  let past = [], radar = false;
+  try {
+    const j = await json('https://api.rainviewer.com/public/weather-maps.json', signal); radar = await covered(m, signal).catch(() => true);
+    // Dernière heure seulement : le service limite le nombre d'images par minute.
+    if (radar) past = j.radar.past.slice(-7).map(f => ({ t: f.time * 1000, kind: 'radar', url: (x, y) => `${j.host}${f.path}/512/${r.z}/${x}/${y}/2/1_0.png` }));
+  } catch (e) { if (signal.aborted) return; }
+  if (id !== seq) return;
+  const now = Date.now(), last = past.length ? past[past.length - 1] : null, fut = [];
+  if (last && now - last.t < 40 * 60000) for (let k = 1; k <= 6; k++) fut.push({ t: last.t + k * 600000, kind: 'flow', k }); else past = [];
+  const H = 3600000, from = fut.length ? fut[5].t : now, mod = []; for (let t = Math.floor(from / H) * H + H, i = 0; i < 12; i++, t += H) mod.push({ t, kind: 'model' });
+  steps = [...past, ...fut, ...mod]; const nowI = Math.max(0, past.length - 1);
+  ui.zones(past.length, fut.length, mod.length); ui.pos.max = steps.length - 1;
+  let at = nowI; if (!first && keepT) at = steps.reduce((b, s, i) => Math.abs(s.t - keepT) < Math.abs(steps[b].t - keepT) ? i : b, 0);
+  if (!radar) ui.note.textContent = "Pas de radar accessible à cet endroit : la carte montre les prévisions des modèles.";
+  await show(at);
+}
+let flowJob = null;
+function grid(i) {
+  const s = steps[i], r = region, signal = abort.signal; if (!s) return Promise.reject(new Error());
+  if (s.p) return s.p;
+  const last = steps.findLastIndex(x => x.kind === 'radar');
+  s.p = s.kind === 'radar' ? tiles(r, s.url, signal).then(decode)
+    : s.kind === 'flow' ? (async () => { const g = await Promise.all([4, 3, 2, 1, 0].map(d => grid(last - d))); if (flowJob?.r !== r) flowJob = { r, f: flowOf(g, N) }; return advect(g[4], N, flowJob.f.v, flowJob.f.C, s.k); })()
+    : modelGrid(s, r, signal);
+  s.p.catch(() => { s.p = null; }); return s.p;
+}
+const hm = t => { const d = new Date(t + offset * 1000), m = d.getUTCMinutes(); return d.getUTCHours() + ' h' + (m ? ' ' + two(m) : ''); };
+function label(s) {
+  const d = Math.round((s.t - Date.now()) / 60000);
+  if (s.kind === 'model') return [`De ${hm(s.t - 3600000)} à ${hm(s.t)}`, 'Prévision ' + (s.model || '')];
+  return [hm(s.t), s.kind === 'radar' ? (d > -1 ? 'Radar, maintenant' : `Radar, il y a ${-d} min`) : d < 1 ? 'Radar prolongé, maintenant' : `Radar prolongé, dans ${d} min`];
+}
+function draw(g) {
+  paint(g, image.data); ctx.putImageData(image, 0, 0); const s = map.getSource('rain'); if (!s) return;
+  s.setCoordinates(corners(region)); s.play(); s.pause(); map.triggerRepaint();
+}
+async function show(i) {
+  want = i; ui.pos.value = i; const id = seq, s = steps[i]; if (!s) return false;
+  const [a, b] = label(s); ui.time.textContent = a; ui.kind.textContent = s.p && s.done ? b : 'Chargement…';
+  try {
+    const g = await grid(i); if (id !== seq || want !== i) return false;
+    s.done = true; cur = i; draw(g); ui.kind.textContent = label(s)[1]; grid(Math.min(i + 1, steps.length - 1)).catch(() => {}); return true;
+  } catch (e) { if (id === seq && want === i) { draw(EMPTY); ui.kind.textContent = 'Image indisponible. Vérifie ta connexion.'; } return false; }
+}
+export function stop() { clearTimeout(playing); playing = null; ui?.playing(false); }
+function play() {
+  if (playing) return stop(); ui.playing(true); if (cur >= steps.length - 1) cur = -1;
+  const next = async () => { const i = cur + 1; if (i >= steps.length) return stop(); await show(i); if (playing && cur !== i) cur = i; if (playing) playing = setTimeout(next, steps[i]?.kind === 'model' ? 900 : 550); };
+  playing = 1; next();
+}
+
+/* ---- Carte ---- */
+let chainCountry = () => '';
+function addRain() {
+  if (map.getSource('rain')) return;
+  const L = map.getStyle().layers;
+  for (const l of L) if (l.type === 'symbol' && l.layout?.['text-field'] && /name/.test(JSON.stringify(l.layout['text-field']))) map.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:fr'], ['get', 'name:latin'], ['get', 'name']]);
+  if (/dark$/.test(styled)) for (const l of L) { // carte sombre plus lisible
+    if (l.type === 'symbol' && l.layout?.['text-field']) { map.setPaintProperty(l.id, 'text-color', '#C3CCD8'); map.setPaintProperty(l.id, 'text-halo-color', '#10151D'); }
+    if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#232A35');
+    if (l.id === 'water') map.setPaintProperty(l.id, 'fill-color', '#141A23');
+  }
+  map.addSource('rain', { type: 'canvas', canvas, coordinates: corners(region || regionAt(place.lon, place.lat, map.getZoom())), animate: false });
+  map.addLayer({ id: 'rain', type: 'raster', source: 'rain', paint: { 'raster-opacity': .75, 'raster-fade-duration': 0 } }, L.find(l => l.type === 'symbol')?.id);
+}
+export async function open(o) {
+  ui = o.ui; place = o.place; cc = o.cc; offset = o.offset; chainCountry = o.country; stop();
+  const style = 'https://tiles.openfreemap.org/styles/' + (o.dark ? 'dark' : 'positron'), at = [place.lon, place.lat];
+  if (!map) {
+    styled = style;
+    map = new maplibregl.Map({ container: o.box, style, center: at, zoom: 6.5, minZoom: 2.5, maxZoom: 10, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: true });
+    map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: '<a href="https://www.rainviewer.com/">Rain Viewer</a> · <a href="https://open-meteo.com">Open-Meteo</a>' }));
+    const el = document.createElement('div'); el.className = 'pin'; marker = new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map);
+    map.on('style.load', () => { addRain(); if (steps[cur]?.done) grid(cur).then(draw); });
+    map.on('moveend', () => { if (ui.hidden() || !region) return; const c = map.getCenter(), r = regionAt(c.lng, c.lat, map.getZoom()); if (r.id !== region.id) { stop(); build(r); } });
+    ui.play.onclick = play; ui.pos.oninput = e => { stop(); show(+e.target.value); };
+    window.radarState = () => ({ cur, steps: steps.map(s => [s.kind, s.t, !!s.done, s.model]), region: region?.id, wet: steps[cur]?.done ? undefined : null });
+  } else { map.resize(); if (styled !== style) { styled = style; map.setStyle(style); } map.jumpTo({ center: at, zoom: 6.5 }); marker.setLngLat(at); }
+  region = null; steps = []; cur = 0;
+  if (!map.isStyleLoaded()) await Promise.race([new Promise(r => map.once('style.load', r)), new Promise(r => setTimeout(r, 8000))]);
+  addRain(); draw0(); await build(regionAt(place.lon, place.lat, map.getZoom()));
+}
+function draw0() { region = null; ctx.clearRect(0, 0, N, N); const s = map.getSource('rain'); if (s) { s.play(); s.pause(); } }

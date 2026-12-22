@@ -18,18 +18,25 @@ import android.os.Looper;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final long FRESH_MS = 20 * 60 * 1000;
+    // Reserved by Google for in-app content: pages are read from the APK, never from the network.
+    private static final String HOST = "appassets.androidplatform.net", HOME = "https://" + HOST + "/index.html";
     private WebView web;
+    private String old = "";
     private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
@@ -44,14 +51,35 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                if (!"https".equals(r.getUrl().getScheme())) return false;
+                if (!"https".equals(r.getUrl().getScheme()) || HOST.equals(r.getUrl().getHost())) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) { }
                 return true;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                if (!HOST.equals(r.getUrl().getHost())) return null;
+                String path = r.getUrl().getPath() == null ? "" : r.getUrl().getPath().substring(1);
+                try {
+                    return new WebResourceResponse(mime(path), "utf-8", 200, "OK", Collections.singletonMap("Cache-Control", "no-cache"), getAssets().open(path));
+                } catch (IOException e) {
+                    return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
+                }
             }
         });
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        // Versions up to 1.2 stored favourites under file://. They are carried over once.
+        if (getPreferences(MODE_PRIVATE).getBoolean("migrated", false)) web.loadUrl(HOME);
+        else web.loadUrl("file:///android_asset/migrate.html");
+    }
+
+    private static String mime(String p) {
+        if (p.endsWith(".html")) return "text/html";
+        if (p.endsWith(".js") || p.endsWith(".mjs")) return "text/javascript";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".wasm")) return "application/wasm";
+        return "application/octet-stream";
     }
 
     private boolean isNight() {
@@ -112,7 +140,7 @@ public class MainActivity extends Activity {
             }
             if (last != null && System.currentTimeMillis() - last.getTime() < FRESH_MS) { send(last); return; }
             boolean asked = false;
-            for (String p : new String[]{"fused", LocationManager.NETWORK_PROVIDER}) {
+            for (String p : new String[]{"fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
                 try {
                     if (lm.isProviderEnabled(p)) {
                         lm.requestLocationUpdates(p, 0, 0, listener, Looper.getMainLooper());
@@ -126,7 +154,7 @@ public class MainActivity extends Activity {
                 done[0] = true;
                 lm.removeUpdates(listener);
                 if (old != null) send(old); else js("onLocationError('off')");
-            }, asked ? 10000 : 0);
+            }, asked ? 15000 : 0);
         } catch (SecurityException e) {
             js("onLocationError('permission')");
         }
@@ -149,6 +177,19 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public void migrate(String json) {
+            runOnUiThread(() -> { old = json; web.loadUrl(HOME); });
+        }
+
+        @JavascriptInterface
+        public String takeOld() {
+            String s = old;
+            old = "";
+            getPreferences(MODE_PRIVATE).edit().putBoolean("migrated", true).apply();
+            return s;
+        }
+
         @JavascriptInterface
         public boolean isDark() { return isNight(); }
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Météo</title>
-<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
 <style>
 :root{--top:#CFE3F7;--bg:#F1F6FB;--card:#fff;--ink:#17202B;--soft:#536071;--line:#E3EAF1;--rain:#1F6FC4;--hot:#D9730D;--cloud:#A9B7C6;--cloud2:#8796A7;--moon:#7C8DB5}
 :root.dark{--top:#1B2A40;--bg:#10151D;--card:#1A212C;--ink:#EAF0F7;--soft:#A3B0C0;--line:#2A3442;--rain:#7DB8F5;--hot:#FFB45C;--cloud:#8D9DB0;--cloud2:#6A7A8D;--moon:#C9D4F0}
@@ -55,8 +55,10 @@ section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hi
 .pol{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.pol b{font-size:18px;font-weight:400}#air p{margin:14px 0 0;color:var(--soft);font-size:14px}
 #fav{margin-right:-12px}.star{color:var(--soft)}.star[aria-pressed=true]{color:#E9A400}.star[aria-pressed=true] path{fill:currentColor}
 #radar{display:flex;flex-direction:column;overflow:hidden}#radar>.bar{padding:0 16px;flex:none;width:100%}#radar>div{max-width:none}#radar>.bar span{font-size:18px}
-#map{flex:1;max-width:none;margin:0;padding:0;background:var(--line);font:inherit;z-index:0}.base{filter:grayscale(.85) brightness(1.06) contrast(.9)}.dark .base{filter:grayscale(1) invert(1) brightness(.85) contrast(.85)}
-.leaflet-control-attribution{font-size:11px}.dark .leaflet-control-attribution{background:#1A212CCC;color:var(--soft)}.dark .leaflet-control-attribution a{color:var(--rain)}
+#map{flex:1;max-width:none;margin:0;padding:0;background:var(--line);font:inherit;z-index:0}.pin{width:18px;height:18px;border-radius:50%;background:#D9304F;border:3px solid #fff;box-shadow:0 1px 4px #0006}
+.maplibregl-ctrl-attrib{font:11px/1.4 Roboto,system-ui,sans-serif!important}.dark .maplibregl-ctrl.maplibregl-ctrl-attrib{background:#1A212CCC;color:var(--soft)}.dark .maplibregl-ctrl-attrib a{color:var(--rain)}
+#rkind{color:var(--soft);font-size:14px;min-height:20px}#rnote{color:var(--soft);font-size:13px}#rnote:empty{display:none}
+.zones{display:flex;margin:0 8px 12px 56px;color:var(--soft);font-size:12px;gap:3px}.zones span{border-top:4px solid;padding-top:3px;overflow:hidden;white-space:nowrap}.zones span:nth-child(1){border-color:var(--rain)}.zones span:nth-child(2){border-color:var(--hot)}.zones span:nth-child(3){border-color:var(--cloud)}
 #rctl{flex:none;width:100%;padding:10px 16px 18px}.play{display:flex;align-items:center;gap:8px}.play input{height:44px;border:0;accent-color:var(--rain)}#rtime{font-weight:500}
 .leg{display:flex;align-items:center;gap:10px;color:var(--soft);font-size:13px}.leg i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#CFC9B8,#3FB6E8,#00699B,#FFE000,#FF7A00,#D00000)}
 .sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:2}
@@ -99,13 +101,14 @@ a{color:var(--rain)}[hidden]{display:none!important}
 <div class="sheet" id="radar" hidden>
   <div class="bar"><button class="ic" data-close aria-label="Retour"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button><span>Radar de pluie</span></div>
   <div id="map"></div>
-  <div id="rctl"><div id="rtime" role="status"></div><div class="play"><button class="ic" id="rplay" aria-label="Lire"></button><input type="range" id="rpos" min="0" max="0" value="0" aria-label="Heure de l'image radar"></div><div class="leg">Faible<i></i>Forte</div></div>
+  <div id="rctl"><div id="rtime" role="status"></div><div id="rkind"></div><div class="play"><button class="ic" id="rplay" aria-label="Lire"></button><input type="range" id="rpos" min="0" max="0" value="0" aria-label="Heure de l'image"></div><div class="zones" id="rzones"></div><div id="rnote"></div><div class="leg">Faible<i></i>Forte</div></div>
 </div>
-<script src="leaflet.js"></script>
 <script src="models.js"></script>
 <script>
 const $ = i => document.getElementById(i), N = window.AndroidApp;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+// Données de l'ancienne version, transmises une seule fois par l'appli Android.
+try { const old = N && N.takeOld && N.takeOld(); if (old) for (const [k, v] of Object.entries(JSON.parse(old))) if (localStorage.getItem(k) === null) localStorage.setItem(k, v); } catch {}
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const fr = (x, d = 0) => x.toLocaleString('fr-FR', { maximumFractionDigits: d }), deg = x => (Math.round(x) || 0) + '°';
@@ -154,7 +157,7 @@ function strip(hours, k, nowFirst) {
 const airAt = (t, v) => { const H = data.air && data.air.hourly, i = H ? H.time.indexOf(t) : -1, x = i < 0 || !H[v] ? null : H[v][i]; return x === undefined ? null : x; };
 function renderRain(now) {
   const r = rainText(data.rain, now);
-  let h = r ? `<b>${r.title}</b>${r.sub ? `<p>${r.sub}</p>` : ''}` : '<b>Pluie des prochaines heures indisponible</b>';
+  let h = r ? `<b>${r.title}</b>${r.sub ? `<p>${r.sub}</p>` : ''}` : data.rain === undefined ? '<b>Pluie à venir : chargement…</b>' : '<b>Pluie des prochaines heures indisponible</b>';
   if (r && r.wet) {
     const top = Math.max(.6, ...r.slots.map(s => s.mm)), n = r.slots.length, at = i => clock(mins(r.slots[i].end) - 15);
     h += `<div class="bars" aria-hidden="true">${r.slots.map(s => `<i style="height:${s.mm >= WET ? Math.max(4, s.mm / top * 50) : 0}px"></i>`).join('')}</div><div class="ticks"><span>Maint.</span><span>${at(n >> 2)}</span><span>${at(n >> 1)}</span><span>${at(3 * n >> 2)}</span><span>${clock(mins(r.slots[n - 1].end))}</span></div>`;
@@ -214,10 +217,12 @@ function say(t, retry) {
 }
 
 /* ---- Données ---- */
-async function getJSON(u) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
-  try { const r = await fetch(u, { signal: c.signal }); if (!r.ok) { const e = new Error('http'); e.status = r.status; throw e; } return await r.json(); } finally { clearTimeout(t); }
+async function getOnce(u, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(u, { signal: c.signal, cache: 'no-store' }); if (!r.ok) { const e = new Error('http'); e.status = r.status; throw e; } return await r.json(); } finally { clearTimeout(t); }
 }
+// Une connexion mobile peut rester figée : on abandonne vite, puis on réessaie.
+async function getJSON(u) { for (const ms of [4000, 6000]) try { return await getOnce(u, ms); } catch (e) { if (e.status) throw e; } return getOnce(u, 15000); }
 async function refresh(force) {
   if (!place) return openSearch();
   if (!force && data && data.rain !== undefined && Date.now() - data.at < 15 * 60000) return render();
@@ -226,11 +231,14 @@ async function refresh(force) {
     let chain = chainFor(p.lat, p.lon, p.cc), j;
     // Si un modèle est retiré du service, on retombe sur les modèles mondiaux.
     try { j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e) { if (e.status !== 400) throw e; try { chain = ['ecmwf_ifs', 'best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e2) { if (e2.status !== 400) throw e2; chain = ['best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } }
-    const ru = rainUrl(p.lat, p.lon, p.cc), [rain, air] = await Promise.all([
-      getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(() => null),
-      getJSON(airUrl(p.lat, p.lon)).catch(() => null)]);
-    if (id !== seq) return;
-    data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain), rain, air }; save('data', data); say(''); render();
+    data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain) }; save('data', data); say(''); render();
+    // Le reste arrive ensuite, sans bloquer l'affichage.
+    const done = part => { if (id !== seq) return; Object.assign(data, part); save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; };
+    getJSON(airUrl(p.lat, p.lon)).then(air => done({ air }), () => done({ air: null }));
+    const ru = rainUrl(p.lat, p.lon, p.cc);
+    const model = getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(() => null);
+    const rad = import('./radar-point.js').then(m => m.nowcast(p.lat, p.lon)).catch(() => null); // sans radar, la phrase reste celle du modèle
+    model.then(rain => { done({ rain }); return rad.then(r => { if (r && rain) done({ rain: fuseRain(rain, r, data.f.offset) }); }); });
   } catch (e) {
     if (id !== seq) return;
     say(e.status === 429 ? 'Trop de demandes pour le moment. Réessaie plus tard.' : data ? 'Pas de connexion. Voici les dernières prévisions reçues.' : 'Impossible de charger les prévisions. Vérifie ta connexion.', true); render();
@@ -253,14 +261,14 @@ function onLocation(lat, lon, name, cc) { if (!locating) return; locating = fals
 function onLocationError(why) {
   if (!locating) return; locating = false;
   say(why === 'permission' ? "L'accès à la position est refusé. Choisis une ville, ou autorise la position dans les réglages Android." : 'Position introuvable. Active la localisation du téléphone, ou choisis une ville.');
-  if (!place) openSearch(); else refresh();
+  if (!place) { openSearch(); const t = document.createElement('p'); t.textContent = $('msg').textContent; t.style.margin = '8px 0'; $('list').prepend(t); } else refresh();
 }
 
 /* ---- Recherche ---- */
 let results = [], timer, qseq = 0;
 const PIN = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--rain)" stroke-width="2"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="var(--rain)"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
 function openSheet(id) { closeSheets(); $(id).hidden = false; $(id).scrollTop = 0; document.body.style.overflow = 'hidden'; applyTheme(); }
-function closeSheets() { if (playing) stopPlay(); document.querySelectorAll('.sheet').forEach(s => s.hidden = true); document.body.style.overflow = ''; document.activeElement?.blur(); applyTheme(); }
+function closeSheets() { radar?.stop(); document.querySelectorAll('.sheet').forEach(s => s.hidden = true); document.body.style.overflow = ''; document.activeElement?.blur(); applyTheme(); }
 function openSearch() { openSheet('search'); $('q').value = ''; showSaved(); if (place && !favs.length && !saved.length) $('q').focus(); }
 const STAR = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.500l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>';
 const isFav = p => favs.some(s => keyOf(s) === keyOf(p));
@@ -302,47 +310,26 @@ function openModels() {
   const now = localISO().slice(0, 13) + ':00', hs = data.f.hours.filter(h => h.time >= now);
   const when = s => { const d = t => dayName(t.slice(0, 10), true) + ' à ' + hh(t); return s.from === now ? `Jusqu'à ${d(s.to)}` : `De ${d(s.from)} à ${d(s.to)}`.replace(/^De ([^à]+à \d+ h) à /, 'Du $1 au '); };
   const list = k => segments(hs, k).map(s => { const m = MODELS[s.model]; return `<div class="seg">${esc(m[0])} · ${m[2] === 'variable' ? 'maille variable' : 'maille de ' + m[2]}<small>${esc(m[1])}</small><small>${when(s)}</small></div>`; }).join('');
-  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><h3>Pluie des prochaines heures</h3><p>${data.rain && data.rain.length ? esc(RAIN15[data.rain[0].m]) + ", par quart d'heure." : 'Indisponible.'} C'est une prévision de modèle, pas une lecture du radar : pour une averse isolée, vérifie sur le radar.</p><h3>Qualité de l'air</h3><p>Indice européen horaire, modèle CAMS de Copernicus (maille d'environ 11 km en Europe). Il ne voit pas la pollution d'une rue précise.</p><h3>Sources</h3><p><a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0), services météo nationaux, CAMS ENSEMBLE, <a href="https://www.rainviewer.com/">Rain Viewer</a>, IGN.</p>`;
+  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><h3>Pluie des prochaines heures</h3><p>${data.rain && data.rain.length ? (data.rain.some(s => s.m === 'radar') ? 'Radar prolongé pendant la première heure, puis ' : '') + esc(RAIN15[data.rain[data.rain.length - 1].m]) + ", par quart d'heure." : 'Indisponible.'} Une averse qui se forme sur place peut échapper à la prévision.</p><h3>Qualité de l'air</h3><p>Indice européen horaire, modèle CAMS de Copernicus (maille d'environ 11 km en Europe). Il ne voit pas la pollution d'une rue précise.</p><h3>Sources</h3><p><a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0), services météo nationaux, CAMS ENSEMBLE, <a href="https://www.rainviewer.com/">Rain Viewer</a>, <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p>`;
   openSheet('models');
 }
 
 /* ---- Radar ---- */
-let map, dot, frames = [], layers = {}, cur = 0, playing = null, rseq = 0;
 const ICO = { play: '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>', pause: '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>' };
-async function openRadar() {
-  openSheet('radar'); stopPlay(); const id = ++rseq, at = [place.lat, place.lon];
-  if (!map) {
-    map = L.map('map', { zoomControl: false, minZoom: 4, maxZoom: 10, attributionControl: true }); map.attributionControl.setPrefix(false);
-    const ign = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}';
-    // Hors de France, la carte de l'IGN s'arrête au zoom 6 : elle est alors agrandie.
-    L.tileLayer(ign, { className: 'base', maxNativeZoom: 6, maxZoom: 10, zIndex: 1, attribution: '© IGN' }).addTo(map);
-    L.tileLayer(ign, { className: 'base', minZoom: 7, maxZoom: 10, zIndex: 2, bounds: [[41.2, -5.3], [51.2, 9.7]] }).addTo(map);
-    dot = L.circleMarker(at, { radius: 7, color: '#fff', weight: 3, fillColor: '#D9304F', fillOpacity: 1 }).addTo(map);
-  }
-  map.invalidateSize(); map.setView(at, 7, { animate: false }); dot.setLatLng(at);
-  $('rtime').textContent = 'Chargement du radar…';
-  try {
-    const j = await getJSON('https://api.rainviewer.com/public/weather-maps.json'); if (id !== rseq) return;
-    Object.values(layers).forEach(l => l.remove()); layers = {};
-    // Dernière heure seulement : le service limite le nombre d'images par minute.
-    frames = j.radar.past.slice(-7).map(f => ({ t: f.time, url: j.host + f.path })); if (!frames.length) throw 0;
-    $('rpos').max = frames.length - 1; showFrame(frames.length - 1);
-  } catch { if (id === rseq) { frames = []; $('rtime').textContent = 'Radar indisponible. Vérifie ta connexion.'; } }
-}
-function layer(i) {
-  return layers[i] ||= L.tileLayer(frames[i].url + '/512/{z}/{x}/{y}/2/1_1.png', { tileSize: 512, zoomOffset: -1, maxNativeZoom: 8, maxZoom: 10, opacity: 0, zIndex: 5, attribution: '<a href="https://www.rainviewer.com/">Weather data by Rain Viewer</a>' }).addTo(map);
-}
-function showFrame(i) {
-  cur = i; layer(i); Object.entries(layers).forEach(([k, l]) => l.setOpacity(+k === i ? .75 : 0)); $('rpos').value = i;
-  const ago = Math.max(0, Math.round((Date.now() / 1000 - frames[i].t) / 60)); $('rtime').textContent = `${new Date(frames[i].t * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · il y a ${ago} min`;
-}
-function stopPlay() { clearInterval(playing); playing = null; $('rplay').innerHTML = ICO.play; $('rplay').setAttribute('aria-label', 'Lire'); }
-$('rplay').onclick = () => {
-  if (playing) return stopPlay(); if (!frames.length) return;
-  frames.forEach((_, i) => layer(i)); $('rplay').innerHTML = ICO.pause; $('rplay').setAttribute('aria-label', 'Pause');
-  playing = setInterval(() => showFrame((cur + 1) % frames.length), 700);
+let radar = null;
+const radarUI = {
+  time: $('rtime'), kind: $('rkind'), note: $('rnote'), play: $('rplay'), pos: $('rpos'), hidden: () => $('radar').hidden,
+  playing: on => { $('rplay').innerHTML = on ? ICO.pause : ICO.play; $('rplay').setAttribute('aria-label', on ? 'Pause' : 'Lire'); },
+  zones: (a, b, c) => { $('rzones').innerHTML = [[a, 'Radar'], [b, 'Prolongé'], [c, 'Modèle']].filter(x => x[0]).map(x => `<span style="flex:${x[0]}">${x[1]}</span>`).join(''); }
 };
-$('rpos').oninput = e => { stopPlay(); if (frames.length) showFrame(+e.target.value); };
+async function openRadar() {
+  openSheet('radar'); radarUI.playing(false); $('rtime').textContent = 'Chargement du radar…'; $('rkind').textContent = '';
+  try {
+    radar ||= await import('./radar.js');
+    if ($('radar').hidden) return;
+    await radar.open({ ui: radarUI, box: 'map', place, cc: countryOf(place.lat, place.lon, place.cc), country: (la, lo) => countryOf(la, lo, ''), offset: data.f.offset, dark: document.documentElement.classList.contains('dark') });
+  } catch (e) { console.error(e); radar = null; $('rtime').textContent = 'Radar indisponible.'; $('rkind').textContent = navigator.onLine ? 'La carte ne peut pas s\'afficher sur cet appareil.' : 'Vérifie ta connexion.'; }
+}
 
 /* ---- Actions ---- */
 $('rain').onclick = e => { if (e.target.closest('[data-radar]')) openRadar(); }; $('place').onclick = openSearch; $('model').onclick = openModels; $('upd').onclick = () => refresh(true);
