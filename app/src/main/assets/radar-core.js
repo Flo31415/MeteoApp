@@ -15,6 +15,19 @@ export function paint(grid, rgba) {
     const p = Math.min(v - 22, 80) * 4; rgba[j] = PAL[p]; rgba[j + 1] = PAL[p + 1]; rgba[j + 2] = PAL[p + 2]; rgba[j + 3] = PAL[p + 3];
   }
 }
+/* Ce que le radar voit ici et autour. f(lat, lon) rend des mm/h (null hors de portée), px = taille d'un pixel en km.
+   Rend { t, here, km, dir } : mm/h sur place, distance et direction (degrés) de la pluie la plus proche à moins de 15 km. */
+export function look(f, lat, lon, t, px) {
+  const c = Math.cos(lat * Math.PI / 180), v = (x, y) => f(lat + y * px / 111.2, lon + x * px / 111.2 / c), n = Math.ceil(15 / px), o = { t, here: 0, km: null, dir: 0 };
+  if (v(0, 0) === null) return null;
+  for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) o.here = Math.max(o.here, v(x, y) || 0);
+  let best = 15; for (let y = -n; y <= n; y++) for (let x = -n; x <= n; x++) {
+    const d = Math.hypot(x, y) * px; if (d >= best || !(v(x, y) >= .1)) continue;
+    let k = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (v(x + i, y + j) >= .1) k++;
+    if (k >= 5) { best = o.km = d; o.dir = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360; } // un pixel isolé est souvent un parasite
+  }
+  return o;
+}
 /* mm/h -> niveau, relation de Marshall-Palmer */
 export const fromRate = r => r >= .1 ? Math.max(1, Math.min(102, Math.round(55 + 16 * Math.log10(r)))) : 0;
 

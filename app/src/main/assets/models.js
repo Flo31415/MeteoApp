@@ -155,9 +155,11 @@ function joinRain(slots, pts, offset) {
 }
 const mins = t => Date.parse(t.slice(0, 16) + 'Z') / 60000, clock = m => { const d = new Date(m * 60000), k = d.getUTCMinutes(); return d.getUTCHours() + ' h' + (k ? ' ' + String(k).padStart(2, '0') : ''); };
 const span = m => { m = Math.max(5, Math.round(m / 5) * 5); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''); };
-const WET = .05; // mm par quart d'heure
-/* now : heure locale du lieu, « AAAA-MM-JJTHH:MM ». Rend { title, sub, slots } ou null. */
-function rainText(slots, now) {
+const WET = .025; // mm par quart d'heure, soit 0,1 mm/h : le même seuil que la carte
+const SIDE = ['au nord', 'au nord-est', "à l'est", 'au sud-est', 'au sud', 'au sud-ouest', "à l'ouest", 'au nord-ouest'];
+const power = r => r < .5 ? ' très faible' : r < 2.5 ? ' faible' : r < 7.6 ? ' modérée' : ' forte';
+/* now : heure locale du lieu, « AAAA-MM-JJTHH:MM ». obs : ce que voit le radar, { at (heure locale), here, km, dir }. Rend { title, sub, slots } ou null. */
+function rainText(slots, now, obs) {
   const n = mins(now), S = (slots || []).filter(s => mins(s.end) > n).slice(0, 24); if (S.length < 4) return null;
   const runs = []; let r = null;
   S.forEach((s, i) => {
@@ -166,9 +168,16 @@ function rainText(slots, now) {
     if (!r) runs.push(r = { from: mins(s.end) - 15, i0: i, max: 0, snow: 0, n: 0 });
     r.to = mins(s.end); r.i1 = i; r.max = Math.max(r.max, s.mm * 4); r.snow += s.snow ? 1 : 0; r.n++;
   });
-  const hours = Math.max(1, Math.round((mins(S[S.length - 1].end) - n) / 60)), kind = r => (r.snow > r.n / 2 ? 'Neige' : 'Pluie') + (r.max < 2.5 ? ' faible' : r.max < 7.6 ? ' modérée' : ' forte');
+  const hours = Math.max(1, Math.round((mins(S[S.length - 1].end) - n) / 60)), kind = r => (r.snow > r.n / 2 ? 'Neige' : 'Pluie') + power(r.max);
   const last = S.length - 1, a = runs[0], b = runs[1];
-  if (!a) return { title: `Pas de pluie dans les ${hours} prochaines heures`, sub: '', slots: S, wet: false };
+  if (obs && n - mins(obs.at) < 25) {
+    // Le radar passe avant la prévision : elle se trompe souvent de quelques kilomètres sur les averses.
+    const rad = `radar de ${clock(mins(obs.at))}`, soon = a && a.from - n < 30, later = a && !soon ? ` Pluie prévue ensuite vers ${clock(a.from)}.` : '', what = S[0].snow ? 'Neige' : 'Pluie';
+    if (obs.here >= .1 && !(a && a.i0 === 0)) return { title: `${what}${power(obs.here)} en ce moment`, sub: `Vue ici par le ${rad}. La prévision ne l'avait pas placée là : durée incertaine.` + (a ? ` Pluie prévue vers ${clock(a.from)}.` : ''), slots: S, wet: !!a };
+    if (obs.here < .1 && a && a.i0 === 0) return { title: `${kind(a)} imminente`, sub: `Rien ici sur le ${rad}, mais de la pluie est prévue ` + (a.i1 === last ? `pendant au moins ${hours} h.` : `jusque vers ${clock(a.to)}.`), slots: S, wet: true };
+    if (obs.here < .1 && !soon && obs.km !== null) return { title: `${what} à ${Math.max(1, Math.round(obs.km))} km`, sub: `${SIDE[Math.round(obs.dir / 45) % 8].replace(/^./, c => c.toUpperCase())}, sur le ${rad}. La prévision ne la voit pas passer ici, mais une averse reste possible.${later}`, slots: S, wet: !!a };
+  }
+  if (!a) return { title: `Pas de pluie prévue dans les ${hours} prochaines heures`, sub: '', slots: S, wet: false };
   let title, sub;
   if (a.i0 === 0) {
     title = a.i1 === last ? `${kind(a)} pendant au moins ${hours} h` : `${kind(a)} encore ${span(a.to - n)}`;

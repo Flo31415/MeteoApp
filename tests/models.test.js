@@ -14,7 +14,7 @@ a.equal(M.segments(r.hours, 'mt').length, 2);
 console.log('ok');
 const mk = a => a.map((mm, i) => ({ end: new Date(Date.UTC(2026, 0, 1, 14, 15 * (i + 1))).toISOString().slice(0, 16), mm, snow: false })), z = n => Array(n).fill(0), w = (n, v = .3) => Array(n).fill(v);
 const T = (a, now = '2026-01-01T14:00') => { const r = M.rainText(mk(a), now); console.log(r.title, '|', r.sub); return r; };
-a.equal(T(z(24)).title, 'Pas de pluie dans les 6 prochaines heures');
+a.equal(T(z(24)).title, 'Pas de pluie prévue dans les 6 prochaines heures');
 let q = T([...w(4), ...z(20)]); a.equal(q.title, 'Pluie faible encore 1 h'); a.equal(q.sub, 'Arrêt vers 15 h');
 q = T([...z(5), ...w(4, 1), ...z(6), ...w(9)], '2026-01-01T14:05'); a.equal(q.title, 'Pluie modérée dans 1 h 10'); a.equal(q.sub, 'De 15 h 15 à 16 h 15 environ, soit 1 h. Reprise vers 17 h 45');
 a.equal(T(w(24)).title, 'Pluie faible pendant au moins 6 h');
@@ -29,3 +29,17 @@ a.equal(fr[0].mm, 0); a.equal(fr[3].m, 'radar'); a.equal(fr[3].mm, 1); a.equal(f
 console.log('ok 3');
 const jr = M.joinRain(mk(z(30)), [1, 2, 3].map(k => ({ end: Date.UTC(2026, 0, 1, 13, 5 + 15 * k), mm: .5 })), 3600);
 a.equal(jr[0].end, '2026-01-01T14:20'); a.equal(jr[2].m, 'piaf'); a(jr[3].end >= '2026-01-01T15:00'); console.log('ok 4');
+
+/* Le radar passe avant la prévision */
+const O = (a, o) => { const r = M.rainText(mk(a), '2026-01-01T14:00', { at: '2026-01-01T13:55', here: 0, km: null, dir: 0, ...o }); console.log(r.title, '|', r.sub); return r.title; };
+a.equal(O(z(24), {}), 'Pas de pluie prévue dans les 6 prochaines heures');
+a.equal(O(z(24), { here: 1.2, km: 0 }), 'Pluie faible en ce moment');
+a.equal(O(z(24), { km: 4.2, dir: 225 }), 'Pluie à 4 km');
+a.equal(O([...w(3), ...z(21)], { km: 6 }), 'Pluie faible imminente');
+a.equal(O([...w(3), ...z(21)], { here: .4, km: 0 }), 'Pluie faible encore 45 min');
+a.equal(O([0, ...w(3), ...z(20)], { km: 3 }), 'Pluie faible dans 15 min');
+a.equal(O(z(24), { here: 2, at: '2026-01-01T13:20' }), 'Pas de pluie prévue dans les 6 prochaines heures');
+import('../app/src/main/assets/radar-core.js').then(C => {
+  const f = (la, lo) => la > 45.05 && la < 45.09 && lo > 1.09 && lo < 1.15 ? 2 : 0, r = C.look(f, 45, 1, 0, .5);
+  a.equal(r.here, 0); a(r.km > 8 && r.km < 11, r.km); a(r.dir > 40 && r.dir < 65, r.dir); a.equal(C.look(f, 45.07, 1.12, 0, .5).here, 2); a.equal(C.look(() => null, 45, 1, 0, .5), null); console.log('ok 5');
+});

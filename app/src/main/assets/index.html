@@ -168,7 +168,7 @@ function strip(hours, k, nowFirst) {
 }
 const airAt = (t, v) => { const H = data.air && data.air.hourly, i = H ? H.time.indexOf(t) : -1, x = i < 0 || !H[v] ? null : H[v][i]; return x === undefined ? null : x; };
 function renderRain(now) {
-  const r = rainText(data.rain, now);
+  const r = rainText(data.rain, now, data.obs);
   let h = r ? `<b>${r.title}</b>${r.sub ? `<p>${r.sub}</p>` : ''}` : data.rain === undefined ? '<b>Pluie à venir : chargement…</b>' : '<b>Pluie des prochaines heures indisponible</b>';
   if (r && r.wet) {
     const top = Math.max(.6, ...r.slots.map(s => s.mm)), n = r.slots.length, at = i => clock(mins(r.slots[i].end) - 15);
@@ -241,9 +241,26 @@ async function getOnce(u, ms) {
 }
 // Une connexion mobile peut rester figée : on abandonne vite, puis on réessaie.
 async function getJSON(u) { for (const ms of [4000, 6000]) try { return await getOnce(u, ms); } catch (e) { if (e.status) throw e; } return getOnce(u, 15000); }
+let rainBusy = 0;
+/* Pluie des prochaines heures : prévision, puis recalage sur ce que voit le radar. */
+async function loadRain(p, id) {
+  if (rainBusy === id) return; rainBusy = id;
+  const late = (q, ms) => Promise.race([q, new Promise(r => setTimeout(r, ms, null))]), off = data.f.offset, ru = rainUrl(p.lat, p.lon, p.cc);
+  const put = part => { if (id !== seq || !data) return; Object.assign(data, part); save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; };
+  const model = getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(() => null);
+  const rad = import('./radar-point.js').then(m => m.nowcast(p.lat, p.lon)).catch(() => null); // sans radar, la phrase reste celle du modèle
+  const mf = import('./mf.js').then(F => F.getKey() && F.inside(p.lat, p.lon) ? F : null).catch(() => null); // avec une clé, en France
+  const near = mf.then(F => F && F.point(p.lat, p.lon)).catch(() => null), fine = mf.then(F => F && F.seen(p.lat, p.lon)).catch(() => null);
+  const work = async wait => {
+    const [rain, pts, r, o] = await Promise.all([model, late(near, wait), late(rad, wait), late(fine, wait)]), obs = o || r?.obs;
+    const S = pts?.length ? joinRain(rain, pts, off) : r && rain ? fuseRain(rain, r, off) : rain;
+    put({ rain: S, rainAt: Date.now(), obs: obs ? { ...obs, at: new Date(obs.t + off * 1000).toISOString().slice(0, 16) } : null });
+  };
+  try { await work(6000); await work(60000); } finally { if (rainBusy === id) rainBusy = 0; }
+}
 async function refresh(force) {
   if (!place) return openSearch();
-  if (!force && data && data.rain !== undefined && Date.now() - data.at < 15 * 60000) return render();
+  if (!force && data && data.rain !== undefined && Date.now() - data.at < 15 * 60000) { if (Date.now() - (data.rainAt || 0) > 4 * 60000) loadRain(place, seq || ++seq); return render(); } // le radar change toutes les 5 min
   const id = ++seq, p = place; $('upd').textContent = 'Actualisation…'; if (!data) say('Chargement des prévisions…');
   try {
     let chain = chainFor(p.lat, p.lon, p.cc), j;
@@ -254,15 +271,7 @@ async function refresh(force) {
     const done = part => { if (id !== seq) return; Object.assign(data, part); save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; };
     getJSON(airUrl(p.lat, p.lon)).then(air => done({ air }), () => done({ air: null }));
     import('./air.js').then(m => m.measured(p.lat, p.lon)).then(meas => { if (meas) done({ meas }); }).catch(() => {}); // stations françaises
-    const ru = rainUrl(p.lat, p.lon, p.cc);
-    const model = getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(() => null);
-    const rad = import('./radar-point.js').then(m => m.nowcast(p.lat, p.lon)).catch(() => null); // sans radar, la phrase reste celle du modèle
-    const near = import('./mf.js').then(F => F.getKey() && F.inside(p.lat, p.lon) ? F.point(p.lat, p.lon) : null).catch(() => null); // PIAF, avec une clé en France
-    model.then(async rain => {
-      done({ rain }); const pts = await near, off = data.f.offset; if (id !== seq) return;
-      if (pts && pts.length) return done({ rain: joinRain(rain, pts, off) });
-      const r = await rad; if (r && rain) done({ rain: fuseRain(rain, r, off) });
-    });
+    loadRain(p, id);
   } catch (e) {
     if (id !== seq) return;
     say(e.status === 429 ? 'Trop de demandes pour le moment. Réessaie plus tard.' : data ? 'Pas de connexion. Voici les dernières prévisions reçues.' : 'Impossible de charger les prévisions. Vérifie ta connexion.', true); render();
@@ -387,7 +396,7 @@ function onAppResume() { if (!started || locating) return; if (place && place.he
 data = load('data', null); if (data && (!place || data.key !== keyOf(place))) data = null;
 started = true; render();
 if (!place || place.here) locate(); else refresh();
-setInterval(() => { if (data && !document.hidden && !document.querySelector('.sheet:not([hidden])') && !openDay) { const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; } }, 60000);
+setInterval(() => { if (data && !document.hidden && !document.querySelector('.sheet:not([hidden])') && !openDay) { const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; if (Date.now() - (data.rainAt || data.at) > 4 * 60000) loadRain(place, seq || ++seq); } }, 60000);
 </script>
 </body>
 </html>

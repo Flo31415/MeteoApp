@@ -1,9 +1,9 @@
 /* Pluie au-dessus d'un lieu pendant l'heure qui vient, d'après le radar prolongé. */
-import { decode, flowOf, advect } from './radar-core.js';
+import { decode, flowOf, advect, look } from './radar-core.js';
 const N = 512;
 const get = async u => { const r = await fetch(u, { signal: AbortSignal.timeout(9000) }); if (!r.ok) throw new Error(r.status); return r; };
 const bmp = async u => createImageBitmap(await (await get(u)).blob());
-/* Rend { at, rates } : mm/h à `at` (ms) puis toutes les 10 min pendant 1 h ; null sans radar. */
+/* Rend { at, rates, obs } : mm/h à `at` (ms) puis toutes les 10 min pendant 1 h ; null sans radar. */
 export async function nowcast(lat, lon) {
   if (Math.abs(lat) > 80) return null;
   const n = 64, X = (lon + 180) / 360 * n % n, r = lat * Math.PI / 180, Y = (1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n;
@@ -20,5 +20,6 @@ export async function nowcast(lat, lon) {
   }
   const f = flowOf(G, N), px = Math.min(N - 2, Math.max(1, Math.floor((X - x0) * 256))), py = Math.min(N - 2, Math.max(1, Math.floor((Y - y0) * 256)));
   const rates = [0, 1, 2, 3, 4, 5, 6].map(k => { const a = k ? advect(G[4], N, f.v, f.C, k) : G[4]; let s = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const v = a[(py + y) * N + px + x]; if (v >= 38) s += 10 ** ((v - 55) / 16); } return s / 9; });
-  return { at, rates };
+  const seen = (la, lo) => { const q = la * Math.PI / 180, x = Math.floor(((lo + 180) / 360 * n - x0) * 256), y = Math.floor(((1 - Math.asinh(Math.tan(q)) / Math.PI) / 2 * n - y0) * 256); if (x < 0 || y < 0 || x >= N || y >= N) return 0; const v = G[4][y * N + x]; return v >= 38 ? 10 ** ((v - 55) / 16) : 0; };
+  return { at, rates, obs: look(seen, lat, lon, at, 40075 / n / 256 * Math.cos(r)) };
 }

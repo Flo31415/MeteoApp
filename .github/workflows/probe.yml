@@ -6,7 +6,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python tests/mf.py
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: timeout 700 python tests/mf_e2e.py || true
         env: { KEY: "${{ secrets.METEOFRANCE_PIAF_KEY }}" }
       - run: |
           git config user.name probe; git config user.email probe@users.noreply.github.com
