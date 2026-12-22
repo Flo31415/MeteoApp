@@ -22,7 +22,7 @@ L(sh('adb shell dumpsys package com.google.android.webview | grep -m1 versionNam
 L(sh('adb install -r old.apk')); sh('adb shell pm grant fr.flo.meteo android.permission.ACCESS_COARSE_LOCATION'); start(); time.sleep(6)
 L('v1.2', ev("setPlace({name:'Biarritz',sub:'France',lat:43.48,lon:-1.55,cc:'FR'});toggleFav(place);location.origin+' '+JSON.stringify(favs)")); time.sleep(8); shot('a_v12'); sh('adb shell am force-stop fr.flo.meteo')
 L(sh('adb install -r new.apk')); start(); time.sleep(16); shot('b_v13'); L('v1.3', ev("location.origin+' '+JSON.stringify(favs)+' | '+$('temp').textContent+' '+$('model').textContent+' | '+$('rain').innerText"))
-L('position', ev("place=null;locate();1")); fix(14); time.sleep(5); L('  ->', ev("JSON.stringify(place)+' '+$('msg').textContent")); shot('c_position')
+L('mem', sh('adb shell cat /proc/meminfo | head -3')); L('position', ev("place=null;locate();1")); fix(14); time.sleep(5); L('  ->', ev("JSON.stringify(place)+' '+$('msg').textContent")); shot('c_position')
 KEY=os.environ['KEY'].strip(); _L=L
 def L(*a): _L(*[str(x).replace(KEY,'[clé]') for x in a])
 ev("openKey();1"); time.sleep(2); ev("$('kval').value="+json.dumps(KEY)+";$('ksave').click();1"); time.sleep(14); L('clé', ev("$('key').hidden+' '+$('kmsg').textContent")); shot('d_radar')
@@ -32,4 +32,4 @@ for n, k, q in (('e_piaf1','piaf',5),('f_piaf3','piaf',14),('g_modele','model',0
 L('lecture 500 m (ms)', ev("(async()=>{const F=await import('./mf.js');const r=await fetch('https://public-api.meteofrance.fr/public/DPRadar/v1/mosaiques/METROPOLE/observations/LAME_D_EAU/produit?maille=500',{headers:{apikey:F.getKey()}});const b=await r.arrayBuffer();const t=performance.now();await F.readRadar(b);return performance.now()-t|0})()"))
 sh('adb shell input keyevent 4'); time.sleep(2); L('retour', ev("$('radar').hidden")); shot('h_retour')
 sh('adb shell am force-stop fr.flo.meteo'); start(); time.sleep(9); L('2e lancement', ev("JSON.stringify(favs)+' '+$('temp').textContent+' clé gardée '+(localStorage.mfkey||'').length+' | '+$('rain').querySelector('b').textContent+' '+[...new Set(data.rain.map(s=>s.m))]")); shot('i_accueil')
-L(sh("adb logcat -d | grep -E 'chromium|AndroidRuntime|FATAL' | grep -iE 'console|fatal|exception|error' | tail -25"))
+L(sh("adb logcat -d | grep -iE 'fr.flo.meteo|crash|DEBUG   |AndroidRuntime|lowmemory|lmkd|Killing|RenderProcess|OutOfMemory' | grep -v 'cr_\\|simple_\\|nativeloader' | tail -60"))
