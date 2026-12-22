@@ -22,17 +22,8 @@ L(sh('adb shell dumpsys package com.google.android.webview | grep -m1 versionNam
 L(sh('adb install -r old.apk')); sh('adb shell pm grant fr.flo.meteo android.permission.ACCESS_COARSE_LOCATION'); start(); time.sleep(6)
 L('v1.2', ev("setPlace({name:'Biarritz',sub:'France',lat:43.48,lon:-1.55,cc:'FR'});toggleFav(place);location.origin+' '+JSON.stringify(favs)")); time.sleep(8); shot('a_v12'); sh('adb shell am force-stop fr.flo.meteo')
 L(sh('adb install -r new.apk')); start(); time.sleep(16); shot('b_v13'); L('v1.3', ev("location.origin+' '+JSON.stringify(favs)+' | '+$('temp').textContent+' '+$('model').textContent+' | '+$('rain').innerText"))
-KEY=os.environ['KEY'].strip(); _L=L
-def L(*a): _L(*[str(x).replace(KEY,'[clé]') for x in a])
 KEY=os.environ['KEY'].strip()
-ev("localStorage.mfkey="+json.dumps(KEY)+";setPlace({name:'Bordeaux',lat:44.84,lon:-.58,cc:'FR'});1"); t=time.time()
-for _ in range(25):
-    time.sleep(1); m=ev("data&&data.meas?JSON.stringify(data.meas):''")
-    if m and not str(m).startswith('ERR'): break
-L('mesures', round(time.time()-t,1), 's', m); ev("document.querySelector('#air').scrollIntoView();1"); time.sleep(1); shot('d_air')
-ev("document.querySelector('[data-radar]').click()"); time.sleep(14); shot('e_radar'); L('radar', ev("$('rtime').textContent+' | '+$('rkind').textContent"))
-ev("(async()=>{for(let i=0;i<4;i++){document.querySelector('.maplibregl-ctrl-zoom-in').click();await new Promise(r=>setTimeout(r,900))}})()"); time.sleep(5); shot('f_zoom'); L('zoom', ev("$('rkind').textContent"))
-sh('adb shell input keyevent 4'); time.sleep(1); ev("openSearch();1"); time.sleep(1); shot('g_liste'); L('suppression', ev("document.querySelector('[data-del]').click();JSON.stringify([favs.length,undo.p.name])"))
-sh('adb shell input keyevent 4'); time.sleep(1); L('retour', ev("$('search').hidden"))
-L('mem', sh('adb shell cat /proc/meminfo | head -3')); L('position', ev("place=null;locate();1")); fix(14); time.sleep(5); L('  ->', ev("JSON.stringify(place)+' '+$('msg').textContent")); shot('c_position')
-L(sh('adb shell dumpsys activity exit-info fr.flo.meteo | grep -E "reason|description" | head -4'))
+day=time.strftime('%Y-%m-%d', time.gmtime())
+L('direct', ev("(async()=>{try{const t=performance.now(),r=await fetch('e2/2026/FR_E2_%s.csv',{headers:{Range:'bytes=5000-6500'}});const x=await r.arrayBuffer();return [r.status,r.headers.get('content-range'),x.byteLength,performance.now()-t|0,new TextDecoder().decode(x).slice(0,200)].join(' ; ')}catch(e){return String(e)}})()" % day))
+for n,c in (('Bordeaux','44.84,-.58'),('Lyon','45.76,4.84'),('Biarritz','43.48,-1.55')): L(n, ev("(async()=>{const t=performance.now();try{const r=await (await import('./air.js')).measured(%s);return (performance.now()-t|0)+' ms '+JSON.stringify(r)}catch(e){return String(e.stack)}})()" % c))
+L(sh("adb logcat -d | grep -iE 'chromium.*(CONSOLE|ERROR)|System.err' | grep -v simple_ | tail -12"))
