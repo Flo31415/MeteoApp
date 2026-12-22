@@ -13,7 +13,7 @@ with sync_playwright() as p:
         def srv(r):
             f = r.request.url.split('.net/')[1]
             if f.startswith('e2/'):
-                try: x = urllib.request.urlopen(urllib.request.Request('https://files.data.gouv.fr/ineris/lcsqa/concentrations-de-polluants-atmospheriques-reglementes/temps-reel/' + f[3:], headers={'Range': r.request.headers['range']}), timeout=15); return r.fulfill(status=206, body=x.read(), headers={'Content-Range': x.headers['Content-Range'], 'Content-Type': 'text/csv'})
+                try: x = urllib.request.urlopen(urllib.request.Request('https://files.data.gouv.fr/ineris/lcsqa/concentrations-de-polluants-atmospheriques-reglementes/temps-reel/' + f[3:].split('?')[0], headers={'Range': 'bytes=' + f.split('?b=')[1]}), timeout=15); return r.fulfill(status=200, body=x.read(), headers={'X-Total': x.headers['Content-Range'].split('/')[1], 'Content-Type': 'text/csv'})
                 except Exception as e: L('e2', e); return r.fulfill(status=502)
             f = A + f; t = 'text/javascript' if f.endswith('js') else 'application/wasm' if f.endswith('wasm') else mimetypes.guess_type(f)[0]
             r.fulfill(path=f, content_type=t) if os.path.exists(f) else r.fulfill(status=404)

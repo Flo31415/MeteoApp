@@ -24,6 +24,6 @@ L('v1.2', ev("setPlace({name:'Biarritz',sub:'France',lat:43.48,lon:-1.55,cc:'FR'
 L(sh('adb install -r new.apk')); start(); time.sleep(16); shot('b_v13'); L('v1.3', ev("location.origin+' '+JSON.stringify(favs)+' | '+$('temp').textContent+' '+$('model').textContent+' | '+$('rain').innerText"))
 KEY=os.environ['KEY'].strip()
 day=time.strftime('%Y-%m-%d', time.gmtime())
-L('direct', ev("(async()=>{try{const t=performance.now(),r=await fetch('e2/2026/FR_E2_%s.csv',{headers:{Range:'bytes=5000-6500'}});const x=await r.arrayBuffer();return [r.status,r.headers.get('content-range'),x.byteLength,performance.now()-t|0,new TextDecoder().decode(x).slice(0,200)].join(' ; ')}catch(e){return String(e)}})()" % day))
+L('direct', ev("(async()=>{try{const t=performance.now(),r=await fetch('e2/2026/FR_E2_%s.csv?b=5000-6500');const x=await r.arrayBuffer();return [r.status,r.headers.get('x-total'),x.byteLength,performance.now()-t|0,new TextDecoder().decode(x).slice(0,200)].join(' ; ')}catch(e){return String(e)}})()" % day))
 for n,c in (('Bordeaux','44.84,-.58'),('Lyon','45.76,4.84'),('Biarritz','43.48,-1.55')): L(n, ev("(async()=>{const t=performance.now();try{const r=await (await import('./air.js')).measured(%s);return (performance.now()-t|0)+' ms '+JSON.stringify(r)}catch(e){return String(e.stack)}})()" % c))
-L(sh("adb logcat -d | grep -iE 'chromium.*(CONSOLE|ERROR)|System.err' | grep -v simple_ | tail -12"))
+ev("setPlace({name:'Bordeaux',lat:44.84,lon:-.58,cc:'FR'});1"); time.sleep(12); ev("document.querySelector('#air').scrollIntoView();1"); time.sleep(1); shot('d_air'); L('carte', ev("$('air').innerText"))

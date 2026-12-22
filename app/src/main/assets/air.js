@@ -7,9 +7,9 @@ const stations = async () => list ||= await (await fetch('stations.json')).json(
 const km = (a, b, c, d) => 111.2 * Math.hypot(a - c, (b - d) * Math.cos(a * Math.PI / 180));
 const fields = l => l.replace(/^"|"\r?$/g, '').split('";"');
 async function piece(day, a, b) { // octets a..b ; la partie Android relaie vers files.data.gouv.fr
-  const r = await fetch(`e2/${day.slice(0, 4)}/FR_E2_${day}.csv`, { headers: { Range: `bytes=${a}-${b}` }, signal: AbortSignal.timeout(12000), cache: 'no-store' });
-  if (r.status !== 206) throw new Error('mesures ' + r.status);
-  return { text: new TextDecoder().decode(await r.arrayBuffer()), size: +(r.headers.get('content-range') || '').split('/')[1] };
+  const r = await fetch(`e2/${day.slice(0, 4)}/FR_E2_${day}.csv?b=${a}-${b}`, { signal: AbortSignal.timeout(12000), cache: 'no-store' });
+  if (!r.ok) throw new Error('mesures ' + r.status);
+  return { text: new TextDecoder().decode(await r.arrayBuffer()), size: +r.headers.get('x-total') };
 }
 /* Première ligne complète après l'octet a */
 const siteAt = async (day, a) => { const t = (await piece(day, a, a + 1500)).text, i = t.indexOf('\n'); return i < 0 ? null : fields(t.slice(i + 1).split('\n')[0])[COL.site]; };

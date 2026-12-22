@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 if (!HOST.equals(r.getUrl().getHost())) return null;
                 String path = r.getUrl().getPath() == null ? "" : r.getUrl().getPath().substring(1);
-                if (path.matches("e2/\\d{4}/FR_E2_\\d{4}-\\d\\d-\\d\\d\\.csv")) return measures(path.substring(3), r.getRequestHeaders().get("Range"));
+                if (path.matches("e2/\\d{4}/FR_E2_\\d{4}-\\d\\d-\\d\\d\\.csv")) return measures(path.substring(3), r.getUrl().getQueryParameter("b"));
                 try {
                     return new WebResourceResponse(mime(path), "utf-8", 200, "OK", Collections.singletonMap("Cache-Control", "no-cache"), getAssets().open(path));
                 } catch (IOException e) {
@@ -80,18 +80,21 @@ public class MainActivity extends Activity {
     }
 
     // The public station file has no CORS header, so the page reads slices of it through the app.
+    // The slice is in the URL because WebView handles Range headers itself on intercepted requests.
     private static WebResourceResponse measures(String file, String range) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL("https://files.data.gouv.fr/ineris/lcsqa/concentrations-de-polluants-atmospheriques-reglementes/temps-reel/" + file).openConnection();
             c.setConnectTimeout(8000);
             c.setReadTimeout(10000);
-            if (range != null) c.setRequestProperty("Range", range);
+            if (range == null || !range.matches("\\d+-\\d+")) throw new IOException("range");
+            c.setRequestProperty("Range", "bytes=" + range);
             c.setRequestProperty("Accept-Encoding", "identity");
             if (c.getResponseCode() != 206) { c.disconnect(); throw new IOException("status"); }
             Map<String, String> h = new HashMap<>();
-            h.put("Content-Range", c.getHeaderField("Content-Range"));
+            String cr = String.valueOf(c.getHeaderField("Content-Range"));
+            h.put("X-Total", cr.substring(cr.indexOf('/') + 1));
             h.put("Cache-Control", "no-store");
-            return new WebResourceResponse("text/csv", "utf-8", 206, "Partial Content", h, c.getInputStream());
+            return new WebResourceResponse("text/csv", "utf-8", 200, "OK", h, c.getInputStream());
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));
         }
