@@ -1,5 +1,5 @@
 import subprocess, json, os, re, io, time, csv, urllib.request
-subprocess.run('pip install -q xlrd==2.0.1 h5py numpy', shell=True)
+subprocess.run([__import__('sys').executable, '-m', 'pip', 'install', '-q', '--break-system-packages', 'xlrd==2.0.1', 'h5py', 'numpy']); __import__('site').main() if 0 else None; import sys, site, importlib; sys.path.append(site.getusersitepackages()); importlib.invalidate_caches()
 import xlrd, h5py, numpy as np
 os.makedirs('probe', exist_ok=True); out = []; L = lambda *a: out.append(' '.join(map(str, a)))
 get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'meteo-test'}), timeout=120).read()
