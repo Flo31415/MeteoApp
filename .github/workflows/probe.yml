@@ -6,8 +6,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install playwright && playwright install --with-deps chromium
-      - run: timeout 900 python tests/e2e.py || true
+      - run: node tests/timing.js || true
       - run: |
           git config user.name probe; git config user.email probe@users.noreply.github.com
           rm -rf probe/*.json; git add -f probe; git commit -m probe; git push origin HEAD:refs/heads/essais-resultats -f
