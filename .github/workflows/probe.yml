@@ -7,10 +7,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python tests/mf.py
-        env:
-          METEOFRANCE_KEY: ${{ secrets.METEOFRANCE_KEY }}
-          METEOFRANCE_RADAR_KEY: ${{ secrets.METEOFRANCE_RADAR_KEY }}
-          METEOFRANCE_PIAF_KEY: ${{ secrets.METEOFRANCE_PIAF_KEY }}
+        env: { KEY: "${{ secrets.METEOFRANCE_PIAF_KEY }}" }
       - run: |
           git config user.name probe; git config user.email probe@users.noreply.github.com
-          rm -rf probe/*.png; git add -f probe/report.txt; git commit -m probe; git push origin HEAD:refs/heads/essais-resultats -f
+          git add -f probe; git commit -m probe; git push origin HEAD:refs/heads/essais-resultats -f
