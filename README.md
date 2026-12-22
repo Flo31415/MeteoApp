@@ -17,4 +17,4 @@ Qualité de l'air : estimation CAMS partout, et en France mesures horaires des s
 
 Phrase de pluie : elle part de ce que voit le radar sur place et à moins de 15 km (`look` dans `radar-core.js`), puis suit la prévision.
 
-Pluie sur 15 jours : prévision habituelle pendant 6 jours, puis moyenne des 51 scénarios de l'ECMWF (API ensemble d'Open-Meteo), avec la fourchette de 8 scénarios sur 10.
+Pluie par jour : prévision habituelle pendant 6 jours, puis moyenne des 51 scénarios de l'ECMWF (≈).

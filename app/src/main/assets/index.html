@@ -38,13 +38,11 @@ section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hi
 .h .plot{height:84px;width:100%}.h .pr{height:18px;color:var(--rain);font-weight:500}.h svg{margin:4px 0}
 .curve{position:absolute;left:0;top:0;pointer-events:none}
 .curve text{fill:var(--ink);font-size:15px;font-weight:500;text-anchor:middle}
-.day{display:grid;grid-template-columns:1fr 52px 36px 88px;align-items:center;width:100%;padding:0 20px;min-height:56px}
+.day{display:grid;grid-template-columns:1fr 72px 36px 88px;align-items:center;width:100%;padding:0 20px;min-height:56px}
 .day+.strip{border-top:0}
 .dwrap+.dwrap{border-top:1px solid var(--line)}
 .day .pr{color:var(--rain);font-size:13px;font-weight:500;text-align:right;padding-right:8px}
 .day .pr small{display:block;color:var(--soft);font-weight:400;font-size:12px;white-space:nowrap}
-#long{padding:18px 20px}#long>small{color:var(--soft);font-size:14px;display:block}#long>b{font-size:22px;font-weight:400}#long p{margin:2px 0 12px;color:var(--soft);font-size:14px}#long p:last-child{margin:12px 0 0}
-.lr{display:grid;grid-template-columns:96px 1fr 76px 58px;align-items:center;min-height:34px;font-variant-numeric:tabular-nums}.lr span:last-child{color:var(--soft);font-size:13px}.lr span{text-align:right;white-space:nowrap}.lr span:first-child{text-align:left}.lr div{position:relative;height:10px;border-radius:5px;background:var(--line);overflow:hidden}.lr i{position:absolute;top:0;bottom:0;left:0;background:var(--rain);border-radius:5px}.lr i:first-child{opacity:.32}
 #pull{position:fixed;top:0;left:50%;width:44px;height:44px;margin:0 -22px;border-radius:50%;background:var(--card);color:var(--rain);box-shadow:0 2px 8px #0004;display:grid;place-items:center;transform:translateY(-60px);z-index:1;opacity:0}#pull.on{opacity:1}#pull.back{transition:transform .2s}#pull.spin svg{animation:turn .8s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
 .day .tt{text-align:right;font-variant-numeric:tabular-nums}.day .tt i{font-style:normal;color:var(--soft);display:inline-block;width:42px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;padding:20px}
@@ -93,7 +91,6 @@ a{color:var(--rain)}[hidden]{display:none!important}
     <section id="rain"></section>
     <section><div class="tabs" role="tablist"><button role="tab" data-k="t">Température</button><button role="tab" data-k="mm">Pluie (mm)</button><button role="tab" data-k="wind">Vent (km/h)</button><button role="tab" data-k="air">Air</button></div><div class="strip" id="hours"></div></section>
     <section id="days"></section>
-    <section id="long" hidden></section>
     <section id="air"></section>
     <section class="grid" id="info"></section>
     <button id="upd"></button>
@@ -198,14 +195,7 @@ function renderAir(key) {
   const pl = Object.keys(POLLEN).map(k => [POLLEN[k], Math.max(0, ...H.time.map((t, i) => t.startsWith(key.slice(0, 10)) && H[k] ? H[k][i] || 0 : 0))]).filter(x => x[1] >= 1).sort((x, y) => y[1] - x[1]);
   $('air').innerHTML = `<small>Qualité de l'air</small><div class="aq"><b>${a[1]}</b><span>indice ${Math.round(v)}</span></div><div class="scale" aria-hidden="true">${AQI.map(x => `<i style="background:${x[2]}"></i>`).join('')}<u style="left:${Math.min(98, Math.max(2, pos))}%"></u></div>${meas ? '<h4>Estimation maintenant</h4>' : ''}<div class="pol">${pol}</div>${meas}<p>En µg/m³.${m >= 0 ? ` Demain, au plus haut : ${aqi(m)[1].toLowerCase()} (${Math.round(m)}).` : ''}</p>${pl.length ? `<p>Pollens aujourd'hui, en grains/m³ : ${pl.map(x => `${x[0]} ${fr(x[1])}`).join(', ')}.</p>` : ''}`;
 }
-const mmText = x => x < .1 ? '0 mm' : fr(x, x < 10 ? 1 : 0) + ' mm';
-function renderLong(L) {
-  $('long').hidden = !L; if (!L) return;
-  const top = Math.max(5, ...L.rows.map(r => r.hi ?? r.mm)), w = x => Math.min(100, x / top * 100), best = L.rows.reduce((a, b) => b.mm > a.mm ? b : a), name = (r, i, long) => i ? cap(dayName(r.date, long)) : "D'ici minuit";
-  $('long').innerHTML = `<small>Pluie sur ${L.rows.length} jours</small><b>Environ ${fr(L.mm)} mm</b><p>Probablement entre ${fr(L.lo)} et ${fr(L.hi)} mm.${best.mm >= 2 ? ` Le plus arrosé : ${name(best, L.rows.indexOf(best), true).toLowerCase()}.` : ''}</p>`
-    + L.rows.map((r, i) => `<div class="lr"><span>${name(r, i)}</span><div aria-hidden="true">${r.hi === null ? '' : `<i style="width:${w(r.hi)}%"></i>`}<i style="width:${w(r.mm)}%;opacity:1"></i></div><span>${r.far ? '≈ ' : ''}${mmText(r.mm)}</span><span>${r.hi === null || r.hi < .5 ? '' : `${fr(r.lo)} à ${fr(r.hi)}`}</span></div>`).join('')
-    + `<p>À droite et en clair : la fourchette de 8 scénarios sur 10 du centre européen (51 scénarios). Avec ≈, leur moyenne : à cette distance, la quantité exacte reste incertaine.</p>`;
-}
+const dayRain = (d, x) => { const far = x >= NEAR, mm = far ? data.long?.[d.date] : d.mm; return mm >= (far ? .5 : .1) ? `<small>${far ? '≈ ' : ''}${fr(mm, mm < 10 ? 1 : 0)} mm</small>` : ''; };
 function render() {
   $('pname').textContent = place ? place.name : 'Choisir un lieu';
   $('fav').hidden = !place; if (place) setStar($('fav'), isFav(place));
@@ -226,8 +216,7 @@ function render() {
     if (d.date !== now.slice(0, 10)) return d;
     const s = summary(d.h.filter(x => x.time >= key)); return { ...d, code: s.code, prob: s.prob, mm: s.mm }; // seulement ce qui reste de la journée
   });
-  $('days').innerHTML = days.map((d, x) => `<div class="dwrap"><button class="day" data-d="${d.date}" aria-expanded="${openDay === d.date}"><span>${x ? cap(dayName(d.date, true)) : "Aujourd'hui"}</span><span class="pr">${d.prob >= 10 ? Math.round(d.prob / 5) * 5 + ' %' : ''}${x < NEAR && d.mm >= .1 ? `<small>${mmText(d.mm)}</small>` : ''}</span>${icon(d.code, x > 0 || +now.slice(11, 13) < 18 || h.day, 34)}<span class="tt">${deg(d.max)}<i>${deg(d.min)}</i></span></button>${openDay === d.date ? `<div class="strip">${strip(d.h, tab, false)}</div>` : ''}</div>`).join('');
-  renderLong(longRain(days, data.long));
+  $('days').innerHTML = days.map((d, x) => `<div class="dwrap"><button class="day" data-d="${d.date}" aria-expanded="${openDay === d.date}"><span>${x ? cap(dayName(d.date, true)) : "Aujourd'hui"}</span><span class="pr">${d.prob >= 10 ? Math.round(d.prob / 5) * 5 + ' %' : ''}${dayRain(d, x)}</span>${icon(d.code, x > 0 || +now.slice(11, 13) < 18 || h.day, 34)}<span class="tt">${deg(d.max)}<i>${deg(d.min)}</i></span></button>${openDay === d.date ? `<div class="strip">${strip(d.h, tab, false)}</div>` : ''}</div>`).join('');
   const dirs = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'], uv = today.uv;
   const cells = [
     ['Vent', h.wind === null ? '–' : fr(h.wind) + ' km/h', (h.dir === null ? '' : 'de ' + dirs[Math.round(h.dir / 45) % 8]).replace(/^de (est|ouest)/, "d'$1").replace(/^de (nord|sud)/, 'du $1')],

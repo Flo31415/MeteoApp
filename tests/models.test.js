@@ -44,10 +44,8 @@ import('../app/src/main/assets/radar-core.js').then(C => {
   a.equal(r.here, 0); a(r.km > 8 && r.km < 11, r.km); a(r.dir > 40 && r.dir < 65, r.dir); a.equal(C.look(f, 45.07, 1.12, 0, .5).here, 2); a.equal(C.look(() => null, 45, 1, 0, .5), null); console.log('ok 5');
 });
 
-/* Pluie sur 15 jours */
+/* Pluie des jours lointains */
 const D15 = [...Array(15)].map((_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10)), en = { time: D15 };
 for (let m = 0; m < 11; m++) en['precipitation_sum' + (m ? '_member' + m : '')] = D15.map((_, i) => i === 3 ? m : i === 14 ? null : -.01);
-const g = M.digest({ daily: en }); a.equal(g.time.length, 14); a.equal(g.mean[3], 5); a.equal(g.lo[3], 1); a.equal(g.hi[3], 9); a.equal(g.mean[0], 0); a.deepEqual(g.sum, [1, 9]);
-const lr = M.longRain(D15.slice(0, 10).map((date, i) => ({ date, mm: i === 3 ? 12 : i === 8 ? 40 : 1 })), g);
-a.equal(lr.rows.length, 14); a.equal(lr.rows[3].mm, 12); a.equal(lr.rows[3].hi, 12); a.equal(lr.rows[8].mm, 0); a(lr.rows[8].far && !lr.rows[5].far); a.equal(lr.mm, 17); a.equal(lr.rows[0].hi, null); a.equal(M.longRain([{ date: '2030-01-01', mm: 0 }], g), null);
+const g = M.digest({ daily: en }); a.equal(Object.keys(g).length, 14); a.equal(g[D15[3]], 5); a.equal(g[D15[0]], 0);
 const hs = M.hourSlots([{ time: '2026-01-01T14:00', mm: 4, code: 61 }, { time: '2026-01-01T15:00', mm: 4, code: 71 }], '2026-01-01T14:10'); a.equal(hs.length, 4); a.equal(hs[0].end, '2026-01-01T14:15'); a.equal(hs[0].mm, 1); a(hs[0].snow); console.log('ok 6');
