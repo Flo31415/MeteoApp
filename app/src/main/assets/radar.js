@@ -1,6 +1,7 @@
-/* Radar : dernière heure observée, heure suivante extrapolée, puis modèles météo. Monde entier. */
+/* Radar : dernière heure observée, suite extrapolée (ou PIAF de Météo-France avec une clé), puis modèles météo. */
 import * as maplibregl from './lib/maplibre-gl.mjs';
 import { decode, paint, flowOf, advect, fromRate } from './radar-core.js';
+import * as MF from './mf.js';
 
 const S3 = 'https://openmeteo.s3.amazonaws.com/data_spatial/', N = 1024, EMPTY = new Uint8Array(N * N);
 /* Modèles publiés sous forme de carte, du plus fin au plus large ; l'IFS couvre le monde entier. */
@@ -20,7 +21,7 @@ const xLon = x => x * 360 - 180, yLat = y => Math.atan(Math.sinh(Math.PI * (1 - 
 /* Zone calculée : 2×2 tuiles de 512 px autour du centre de la carte. */
 function regionAt(lng, lat, zoom) {
   // La carte n'accepte pas d'image à cheval sur la ligne de changement de date.
-  const z = Math.max(2, Math.min(6, Math.round(zoom) - 1)), n = 2 ** z, x = Math.max(0, Math.min(n - 2, Math.round((lonX(lng) % 1 + 1) % 1 * n) - 1)), y = Math.max(0, Math.min(n - 2, Math.round(latY(lat) * n) - 1));
+  const z = Math.max(2, Math.min(7, Math.round(zoom) - 1)), n = 2 ** z, x = Math.max(0, Math.min(n - 2, Math.round((lonX(lng) % 1 + 1) % 1 * n) - 1)), y = Math.max(0, Math.min(n - 2, Math.round(latY(lat) * n) - 1));
   return { z, n, x, y, id: [z, x, y].join('/') };
 }
 const corners = r => { const w = xLon(r.x / r.n), e = xLon((r.x + 2) / r.n), a = yLat(r.y / r.n), b = yLat((r.y + 2) / r.n); return [[w, a], [e, a], [e, b], [w, b]]; };
@@ -78,6 +79,20 @@ async function modelGrid(s, r, signal) {
   s.model = name; return enlarge(a);
 }
 
+/* ---- Météo-France ---- */
+let shot = null; // dernière image à 500 m, gardée 4 min
+function radar500(signal) {
+  if (shot && Date.now() - shot.at < 4 * 60000) return shot.p;
+  const s = shot = { at: Date.now(), p: MF.radar(signal) }; s.p.catch(() => { if (shot === s) shot = null; }); return s.p;
+}
+const axes = r => { const a = [], b = []; for (let i = 0; i < N; i++) { const f = (i + .5) * 2 / N; a.push(yLat((r.y + f) / r.n)); b.push(xLon((r.x + f) / r.n)); } return [a, b]; };
+function mfBox() { // vue actuelle, avec une marge pour se déplacer un peu
+  const b = map.getBounds(), w = (b.getEast() - b.getWest()) * .25, h = (b.getNorth() - b.getSouth()) * .25, D = MF.DOMAIN;
+  return { s: Math.max(D.s, b.getSouth() - h), n: Math.min(D.n, b.getNorth() + h), w: Math.max(D.w, b.getWest() - w), e: Math.min(D.e, b.getEast() + w) };
+}
+const mfReady = () => { const c = map.getCenter(); return !!MF.getKey() && MF.inside(c.lat, c.lng) && map.getZoom() >= 5.9; };
+function outOfBox(b) { const v = map.getBounds(), D = MF.DOMAIN; return Math.max(v.getSouth(), D.s) < b.s - .01 || Math.min(v.getNorth(), D.n) > b.n + .01 || Math.max(v.getWest(), D.w) < b.w - .01 || Math.min(v.getEast(), D.e) > b.e + .01; }
+
 /* ---- Étapes ---- */
 async function covered(c, signal) { // y a-t-il un radar à cet endroit ?
   const z = 6, n = 64, X = ((lonX(c.lng) % 1 + 1) % 1) * n, Y = latY(c.lat) * n;
@@ -89,7 +104,10 @@ async function build(r) {
   const keepT = steps[cur]?.t, first = !region; region = r; ui.time.textContent = 'Chargement du radar…'; ui.note.textContent = '';
   const near = regionAt(place.lon, place.lat, map.getZoom()).id === r.id, m = map.getCenter();
   const code = near ? cc : chainCountry(m.lat, m.lng); r.fine = (SPATIAL.find(s => s[0].split(' ').includes(code)) || []).slice(1); if (!r.fine.length) r.fine = null;
-  let past = [], radar = false;
+  let past = [], radar = false, run = 0, trouble = '';
+  r.box = mfReady() ? mfBox() : null;
+  if (r.box) try { run = await MF.latestRun(signal); } catch (e) { if (signal.aborted) return; r.box = null; r.failed = true; trouble = e.status === 401 || e.status === 403 ? 'Clé Météo-France refusée ou expirée : radar habituel affiché.' : 'Météo-France ne répond pas : radar habituel affiché.'; }
+  ui.offer(!MF.getKey() && MF.inside(m.lat, m.lng));
   try {
     const j = await json('https://api.rainviewer.com/public/weather-maps.json', signal); radar = await covered(m, signal).catch(() => true);
     // Dernière heure seulement : le service limite le nombre d'images par minute.
@@ -97,12 +115,16 @@ async function build(r) {
   } catch (e) { if (signal.aborted) return; }
   if (id !== seq) return;
   const now = Date.now(), last = past.length ? past[past.length - 1] : null, fut = [];
-  if (last && now - last.t < 40 * 60000) for (let k = 1; k <= 6; k++) fut.push({ t: last.t + k * 600000, kind: 'flow', k }); else past = [];
-  const H = 3600000, from = fut.length ? fut[5].t : now, mod = []; for (let t = Math.floor(from / H) * H + H, i = 0; i < 12; i++, t += H) mod.push({ t, kind: 'model' });
+  if (r.box) {
+    past = past.filter(p => now - p.t < 75 * 60000); past.push({ t: last ? last.t : now, kind: 'mf500', url: last?.url });
+    const M5 = 300000, a = Math.floor(now / M5) * M5 + M5, end = run + 195 * 60000;
+    for (let t = a; t <= end; t += t < a + 3600000 ? 2 * M5 : 3 * M5) fut.push({ t, kind: 'piaf', run });
+  } else if (last && now - last.t < 40 * 60000) for (let k = 1; k <= 6; k++) fut.push({ t: last.t + k * 600000, kind: 'flow', k }); else past = [];
+  const H = 3600000, from = fut.length ? fut[fut.length - 1].t : now, mod = []; for (let t = Math.floor(from / H) * H + H, i = 0; i < (r.box ? 9 : 12); i++, t += H) mod.push({ t, kind: 'model' });
   steps = [...past, ...fut, ...mod]; const nowI = Math.max(0, past.length - 1);
-  ui.zones(past.length, fut.length, mod.length); ui.pos.max = steps.length - 1;
+  ui.zones(past.length, fut.length, mod.length, !!r.box); ui.pos.max = steps.length - 1;
   let at = nowI; if (!first && keepT) at = steps.reduce((b, s, i) => Math.abs(s.t - keepT) < Math.abs(steps[b].t - keepT) ? i : b, 0);
-  if (!radar) ui.note.textContent = "Pas de radar accessible à cet endroit : la carte montre les prévisions des modèles.";
+  if (trouble) ui.note.textContent = trouble; else if (!radar && !r.box) ui.note.textContent = "Pas de radar accessible à cet endroit : la carte montre les prévisions des modèles.";
   await show(at);
 }
 let flowJob = null;
@@ -111,7 +133,12 @@ function grid(i) {
   if (s.p) return s.p;
   const last = steps.findLastIndex(x => x.kind === 'radar');
   s.p = s.kind === 'radar' ? tiles(r, s.url, signal).then(decode)
-    : s.kind === 'flow' ? (async () => { const g = await Promise.all([4, 3, 2, 1, 0].map(d => grid(last - d))); if (flowJob?.r !== r) flowJob = { r, f: flowOf(g, N) }; return advect(g[4], N, flowJob.f.v, flowJob.f.C, s.k); })()
+    : s.kind === 'flow' ? (async () => { const g = await Promise.all([4, 3, 2, 1, 0].map(d => grid(last - d))); if (flowJob?.r !== r) flowJob = { r, f: flowOf(g, N, r.z > 6 ? 128 : 256) }; return advect(g[4], N, flowJob.f.v, flowJob.f.C, s.k); })()
+    : s.kind === 'mf500' ? (async () => {
+      const o = await radar500(signal), base = s.url ? await tiles(r, s.url, signal).then(decode).catch(() => null) : null;
+      s.t = o.t; const [la, lo] = axes(r); return MF.radarGrid(o, la, lo, fromRate, base);
+    })()
+    : s.kind === 'piaf' ? MF.field(s.run, s.t, r.box, signal).then(g => { const [la, lo] = axes(r); return MF.fieldGrid(g, la, lo, fromRate); })
     : modelGrid(s, r, signal);
   s.p.catch(() => { s.p = null; }); return s.p;
 }
@@ -119,6 +146,8 @@ const hm = t => { const d = new Date(t + offset * 1000), m = d.getUTCMinutes(); 
 function label(s) {
   const d = Math.round((s.t - Date.now()) / 60000);
   if (s.kind === 'model') return [`De ${hm(s.t - 3600000)} à ${hm(s.t)}`, 'Prévision ' + (s.model || '')];
+  if (s.kind === 'piaf') return [hm(s.t), `Prévision Météo-France, dans ${Math.max(0, d)} min`];
+  if (s.kind === 'mf500') return [hm(s.t), `Radar Météo-France 500 m, il y a ${Math.max(0, -d)} min`];
   return [hm(s.t), s.kind === 'radar' ? (d > -1 ? 'Radar, maintenant' : `Radar, il y a ${-d} min`) : d < 1 ? 'Radar prolongé, maintenant' : `Radar prolongé, dans ${d} min`];
 }
 function draw(g) {
@@ -129,8 +158,9 @@ async function show(i) {
   want = i; ui.pos.value = i; const id = seq, s = steps[i]; if (!s) return false;
   const [a, b] = label(s); ui.time.textContent = a; ui.kind.textContent = s.p && s.done ? b : 'Chargement…';
   try {
+    if (s.kind === 'mf500' && !s.done && s.url) tiles(region, s.url, abort.signal).then(d => { if (id === seq && want === i && !s.done) draw(decode(d)); }).catch(() => {}); // aperçu immédiat
     const g = await grid(i); if (id !== seq || want !== i) return false;
-    s.done = true; cur = i; draw(g); ui.kind.textContent = label(s)[1]; grid(Math.min(i + 1, steps.length - 1)).catch(() => {}); return true;
+    s.done = true; cur = i; draw(g); [ui.time.textContent, ui.kind.textContent] = label(s); grid(Math.min(i + 1, steps.length - 1)).catch(() => {}); return true;
   } catch (e) { if (id === seq && want === i) { draw(EMPTY); ui.kind.textContent = 'Image indisponible. Vérifie ta connexion.'; } return false; }
 }
 export function stop() { clearTimeout(playing); playing = null; ui?.playing(false); }
@@ -156,17 +186,17 @@ function addRain() {
 }
 export async function open(o) {
   ui = o.ui; place = o.place; cc = o.cc; offset = o.offset; chainCountry = o.country; stop();
-  const style = 'https://tiles.openfreemap.org/styles/' + (o.dark ? 'dark' : 'positron'), at = [place.lon, place.lat];
+  const style = 'https://tiles.openfreemap.org/styles/' + (o.dark ? 'dark' : 'positron'), at = [place.lon, place.lat], zoom = MF.getKey() && MF.inside(place.lat, place.lon) ? 7.5 : 6.5;
   if (!map) {
     styled = style;
-    map = new maplibregl.Map({ container: o.box, style, center: at, zoom: 6.5, minZoom: 2.5, maxZoom: 10, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: true });
-    map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: '<a href="https://www.rainviewer.com/">Rain Viewer</a> · <a href="https://open-meteo.com">Open-Meteo</a>' }));
+    map = new maplibregl.Map({ container: o.box, style, center: at, zoom, minZoom: 2.5, maxZoom: 10, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: true });
+    map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: '<a href="https://www.rainviewer.com/">Rain Viewer</a> · <a href="https://open-meteo.com">Open-Meteo</a> · Météo-France' }));
     const el = document.createElement('div'); el.className = 'pin'; marker = new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map);
     map.on('style.load', () => { addRain(); if (steps[cur]?.done) grid(cur).then(draw); });
-    map.on('moveend', () => { if (ui.hidden() || !region) return; const c = map.getCenter(), r = regionAt(c.lng, c.lat, map.getZoom()); if (r.id !== region.id) { stop(); build(r); } });
+    map.on('moveend', () => { if (ui.hidden() || !region) return; const c = map.getCenter(), r = regionAt(c.lng, c.lat, map.getZoom()); if (r.id !== region.id || (region.box ? !mfReady() || outOfBox(region.box) : mfReady() && !region.failed)) { stop(); build(r); } });
     ui.play.onclick = play; ui.pos.oninput = e => { stop(); show(+e.target.value); };
     window.radarState = () => ({ cur, steps: steps.map(s => [s.kind, s.t, !!s.done, s.model]), region: region?.id, wet: steps[cur]?.done ? undefined : null });
-  } else { map.resize(); if (styled !== style) { styled = style; map.setStyle(style); } map.jumpTo({ center: at, zoom: 6.5 }); marker.setLngLat(at); }
+  } else { map.resize(); if (styled !== style) { styled = style; map.setStyle(style); } map.jumpTo({ center: at, zoom }); marker.setLngLat(at); }
   region = null; steps = []; cur = 0;
   if (!map.isStyleLoaded()) await Promise.race([new Promise(r => map.once('style.load', r)), new Promise(r => setTimeout(r, 8000))]);
   addRain(); draw0(); await build(regionAt(place.lon, place.lat, map.getZoom()));

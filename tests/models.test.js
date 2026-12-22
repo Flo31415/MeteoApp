@@ -27,3 +27,5 @@ console.log('ok 2');
 const fr = M.fuseRain(mk(w(24)), { at: Date.UTC(2026, 0, 1, 13), rates: [0, 0, 0, 4, 4, 4, 4] }, 3600);
 a.equal(fr[0].mm, 0); a.equal(fr[3].m, 'radar'); a.equal(fr[3].mm, 1); a.equal(fr[4].mm, .3);
 console.log('ok 3');
+const jr = M.joinRain(mk(z(30)), [1, 2, 3].map(k => ({ end: Date.UTC(2026, 0, 1, 13, 5 + 15 * k), mm: .5 })), 3600);
+a.equal(jr[0].end, '2026-01-01T14:20'); a.equal(jr[2].m, 'piaf'); a(jr[3].end >= '2026-01-01T15:00'); console.log('ok 4');
