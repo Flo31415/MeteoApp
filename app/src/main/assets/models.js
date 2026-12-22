@@ -174,7 +174,7 @@ function rainText(slots, now, obs) {
     // Le radar passe avant la prévision : elle se trompe souvent de quelques kilomètres sur les averses.
     const rad = `radar de ${clock(mins(obs.at))}`, soon = a && a.from - n < 30, later = a && !soon ? ` Pluie prévue ensuite vers ${clock(a.from)}.` : '', what = S[0].snow ? 'Neige' : 'Pluie';
     if (obs.here >= .1 && !(a && a.i0 === 0)) return { title: `${what}${power(obs.here)} en ce moment`, sub: `Vue ici par le ${rad}. La prévision ne l'avait pas placée là : durée incertaine.` + (a ? ` Pluie prévue vers ${clock(a.from)}.` : ''), slots: S, wet: !!a };
-    if (obs.here < .1 && a && a.i0 === 0) return { title: `${kind(a)} imminente`, sub: `Rien ici sur le ${rad}, mais de la pluie est prévue ` + (a.i1 === last ? `pendant au moins ${hours} h.` : `jusque vers ${clock(a.to)}.`), slots: S, wet: true };
+    if (obs.here < .1 && a && a.i0 === 0) return { title: `${kind(a)} imminente`, sub: `Rien ici sur le ${rad}, mais de la ${kind(a).split(' ')[0].toLowerCase()} est prévue ` + (a.i1 === last ? `pendant au moins ${hours} h.` : `jusque vers ${clock(a.to)}.`), slots: S, wet: true };
     if (obs.here < .1 && !soon && obs.km !== null) return { title: `${what} à ${Math.max(1, Math.round(obs.km))} km`, sub: `${SIDE[Math.round(obs.dir / 45) % 8].replace(/^./, c => c.toUpperCase())}, sur le ${rad}. La prévision ne la voit pas passer ici, mais une averse reste possible.${later}`, slots: S, wet: !!a };
   }
   if (!a) return { title: `Pas de pluie prévue dans les ${hours} prochaines heures`, sub: '', slots: S, wet: false };
