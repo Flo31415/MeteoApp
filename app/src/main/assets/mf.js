@@ -2,6 +2,7 @@
    La clé personnelle est saisie dans l'appli ; elle n'est envoyée qu'aux deux adresses ci-dessous. */
 const RADAR = 'https://public-api.meteofrance.fr/public/DPRadar/v1/mosaiques/METROPOLE/observations/LAME_D_EAU/produit?maille=500';
 const PIAF = 'https://api.meteofrance.fr/pro/piaf/1.0/wcs/MF-NWP-HIGHRES-PIAF-001-FRANCE-WCS/GetCoverage?service=WCS&version=2.0.1&coverageid=TOTAL_PRECIPITATION_RATE__GROUND_OR_WATER_SURFACE___';
+import { look } from './radar-core.js';
 const MIN = 60000, STEP = 5 * MIN;
 export const DOMAIN = { s: 41, w: -6, n: 51.5, e: 10.5 };
 export const inside = (lat, lon) => lat > 41.1 && lat < 51.4 && lon > -5.8 && lon < 10.3;
@@ -95,7 +96,12 @@ export async function readRadar(buf) {
   o.v = f.get('dataset1/data1/data').value; o.k = +one(q.gain) * 12; o.none = +one(q.nodata); o.dry = +one(q.undetect);
   o.t = Date.UTC(+date.slice(0, 4), date.slice(4, 6) - 1, +date.slice(6, 8), +hour.slice(0, 2), +hour.slice(2, 4)); return o;
 }
-export const radar = async signal => readRadar(await get(RADAR, signal));
+let shot = null; // dernière image, gardée 4 min et partagée entre la carte et la phrase
+export function radar() {
+  if (shot && Date.now() - shot.at < 4 * MIN) return shot.p;
+  const s = shot = { at: Date.now(), p: get(RADAR).then(readRadar) }; s.p.catch(() => { if (shot === s) shot = null; }); return s.p;
+}
+export async function seen(lat, lon) { const o = await radar(); return look((a, b) => rain(o, a, b), lat, lon, o.t, .5); }
 /* mm/h ; null hors de portée des radars */
 export function rain(o, lat, lon) { const [x, y] = pixel(lat, lon, o), i = x | 0, j = y | 0; if (x < 0 || y < 0 || i >= o.w || j >= o.h) return null; const v = o.v[j * o.w + i]; return v === o.none ? null : v === o.dry ? 0 : v * o.k; }
 /* Peint le radar sur une grille de latitudes et longitudes ; `fill` complète hors de portée. */

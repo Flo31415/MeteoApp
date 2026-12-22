@@ -80,11 +80,6 @@ async function modelGrid(s, r, signal) {
 }
 
 /* ---- Météo-France ---- */
-let shot = null; // dernière image à 500 m, gardée 4 min
-function radar500(signal) {
-  if (shot && Date.now() - shot.at < 4 * 60000) return shot.p;
-  const s = shot = { at: Date.now(), p: MF.radar(signal) }; s.p.catch(() => { if (shot === s) shot = null; }); return s.p;
-}
 const axes = r => { const a = [], b = []; for (let i = 0; i < N; i++) { const f = (i + .5) * 2 / N; a.push(yLat((r.y + f) / r.n)); b.push(xLon((r.x + f) / r.n)); } return [a, b]; };
 function mfBox() { // vue actuelle, avec une marge pour se déplacer un peu
   const b = map.getBounds(), dx = b.getEast() - b.getWest(), dy = b.getNorth() - b.getSouth(), w = Math.max(dx * .25, (1.4 - dx) / 2), h = Math.max(dy * .25, (1.2 - dy) / 2), D = MF.DOMAIN;
@@ -135,7 +130,7 @@ function grid(i) {
   s.p = s.kind === 'radar' ? tiles(r, s.url, signal).then(decode)
     : s.kind === 'flow' ? (async () => { const g = await Promise.all([4, 3, 2, 1, 0].map(d => grid(last - d))); if (flowJob?.r !== r) flowJob = { r, f: flowOf(g, N, r.z > 6 ? 128 : 256) }; return advect(g[4], N, flowJob.f.v, flowJob.f.C, s.k); })()
     : s.kind === 'mf500' ? (async () => {
-      const quick = s.url ? tiles(r, s.url, signal).then(decode).catch(() => null) : null, o = await radar500(signal).catch(() => null), base = await quick;
+      const quick = s.url ? tiles(r, s.url, signal).then(decode).catch(() => null) : null, o = await MF.radar().catch(() => null), base = await quick;
       if (!o) { if (!base) throw new Error('radar'); s.kind = 'radar'; ui.note.textContent = 'Radar 500 m momentanément indisponible : radar habituel affiché.'; setTimeout(() => { s.p = null; }, 60000); return base; }
       s.t = o.t; const [la, lo] = axes(r); return MF.radarGrid(o, la, lo, fromRate, base);
     })()
