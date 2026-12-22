@@ -261,7 +261,7 @@ function onLocation(lat, lon, name, cc) { if (!locating) return; locating = fals
 function onLocationError(why) {
   if (!locating) return; locating = false;
   say(why === 'permission' ? "L'accès à la position est refusé. Choisis une ville, ou autorise la position dans les réglages Android." : 'Position introuvable. Active la localisation du téléphone, ou choisis une ville.');
-  if (!place) openSearch(); else refresh();
+  if (!place) { openSearch(); const t = document.createElement('p'); t.textContent = $('msg').textContent; t.style.margin = '8px 0'; $('list').prepend(t); } else refresh();
 }
 
 /* ---- Recherche ---- */

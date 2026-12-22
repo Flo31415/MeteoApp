@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
             }
             if (last != null && System.currentTimeMillis() - last.getTime() < FRESH_MS) { send(last); return; }
             boolean asked = false;
-            for (String p : new String[]{"fused", LocationManager.NETWORK_PROVIDER}) {
+            for (String p : new String[]{"fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
                 try {
                     if (lm.isProviderEnabled(p)) {
                         lm.requestLocationUpdates(p, 0, 0, listener, Looper.getMainLooper());
@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
                 done[0] = true;
                 lm.removeUpdates(listener);
                 if (old != null) send(old); else js("onLocationError('off')");
-            }, asked ? 10000 : 0);
+            }, asked ? 15000 : 0);
         } catch (SecurityException e) {
             js("onLocationError('permission')");
         }
