@@ -162,7 +162,7 @@ async function show(i) {
     if (s.kind === 'mf500' && !s.done && s.url) tiles(region, s.url, abort.signal).then(d => { if (id === seq && want === i && !s.done) draw(decode(d)); }).catch(() => {}); // aperçu immédiat
     const g = await grid(i); if (id !== seq || want !== i) return false;
     s.done = true; cur = i; draw(g); [ui.time.textContent, ui.kind.textContent] = label(s); grid(Math.min(i + 1, steps.length - 1)).catch(() => {}); return true;
-  } catch (e) { if (id === seq && want === i) { draw(EMPTY); ui.kind.textContent = 'Image indisponible. Vérifie ta connexion.'; } return false; }
+  } catch (e) { if (id === seq && want === i) { draw(EMPTY); ui.kind.textContent = s.kind === 'piaf' && navigator.onLine ? 'Météo-France ne répond pas. Réessaie dans un instant.' : 'Image indisponible. Vérifie ta connexion.'; } return false; }
 }
 export function stop() { clearTimeout(playing); playing = null; ui?.playing(false); }
 function play() {

@@ -23,9 +23,13 @@ L(sh('adb install -r old.apk')); sh('adb shell pm grant fr.flo.meteo android.per
 L('v1.2', ev("setPlace({name:'Biarritz',sub:'France',lat:43.48,lon:-1.55,cc:'FR'});toggleFav(place);location.origin+' '+JSON.stringify(favs)")); time.sleep(8); shot('a_v12'); sh('adb shell am force-stop fr.flo.meteo')
 L(sh('adb install -r new.apk')); start(); time.sleep(16); shot('b_v13'); L('v1.3', ev("location.origin+' '+JSON.stringify(favs)+' | '+$('temp').textContent+' '+$('model').textContent+' | '+$('rain').innerText"))
 L('position', ev("place=null;locate();1")); fix(14); time.sleep(5); L('  ->', ev("JSON.stringify(place)+' '+$('msg').textContent")); shot('c_position')
-ev("document.querySelector('[data-radar]').click()"); time.sleep(18); shot('d_radar'); L('radar', ev("$('rtime').textContent+' | '+$('rkind').textContent+' | '+JSON.stringify(window.radarState&&{r:radarState().region,n:radarState().steps.length})"))
-for n, i in (('e_futur', 12), ('f_modele', 14), ('g_loin', 24)): ev(f"$('rpos').value={i};$('rpos').dispatchEvent(new Event('input'))"); time.sleep(7); shot(n); L(n, ev("$('rtime').textContent+' | '+$('rkind').textContent"))
-L('calcul', ev("import('./radar-core.js').then(C=>{const g=[0,1,2,3,4].map(k=>{const a=new Uint8Array(1048576);for(let i=0;i<a.length;i++)a[i]=(i>>7)%9<3?70:0;return a});const t=performance.now();const f=C.flowOf(g,1024);const u=performance.now();C.advect(g[4],1024,f.v,f.C,6);return [u-t|0,performance.now()-u|0]+' ms'})"))
+KEY=os.environ['KEY'].strip(); _L=L
+def L(*a): _L(*[str(x).replace(KEY,'[clé]') for x in a])
+ev("openKey();1"); time.sleep(2); ev("$('kval').value="+json.dumps(KEY)+";$('ksave').click();1"); time.sleep(14); L('clé', ev("$('key').hidden+' '+$('kmsg').textContent")); shot('d_radar')
+st="$('rtime').textContent+' | '+$('rkind').textContent+' | '+$('rnote').textContent+' | '+radarState().steps.map(s=>s[0]).join()"
+L('radar', ev(st))
+for n, k, q in (('e_piaf1','piaf',5),('f_piaf3','piaf',14),('g_modele','model',0)): ev(f"(()=>{{const i=radarState().steps.findIndex(s=>s[0]==='{k}')+{q};$('rpos').value=i;$('rpos').dispatchEvent(new Event('input'))}})()"); time.sleep(7); shot(n); L(n, ev("$('rtime').textContent+' | '+$('rkind').textContent"))
+L('lecture 500 m (ms)', ev("(async()=>{const F=await import('./mf.js');const r=await fetch('https://public-api.meteofrance.fr/public/DPRadar/v1/mosaiques/METROPOLE/observations/LAME_D_EAU/produit?maille=500',{headers:{apikey:F.getKey()}});const b=await r.arrayBuffer();const t=performance.now();await F.readRadar(b);return performance.now()-t|0})()"))
 sh('adb shell input keyevent 4'); time.sleep(2); L('retour', ev("$('radar').hidden")); shot('h_retour')
-sh('adb shell am force-stop fr.flo.meteo'); start(); time.sleep(9); L('2e lancement', ev("JSON.stringify(favs)+' '+$('temp').textContent"))
+sh('adb shell am force-stop fr.flo.meteo'); start(); time.sleep(9); L('2e lancement', ev("JSON.stringify(favs)+' '+$('temp').textContent+' clé gardée '+(localStorage.mfkey||'').length+' | '+$('rain').querySelector('b').textContent+' '+[...new Set(data.rain.map(s=>s.m))]")); shot('i_accueil')
 L(sh("adb logcat -d | grep -E 'chromium|AndroidRuntime|FATAL' | grep -iE 'console|fatal|exception|error' | tail -25"))

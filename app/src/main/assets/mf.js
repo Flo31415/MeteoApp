@@ -18,7 +18,7 @@ async function get(url, signal, key = getKey()) {
       signal?.throwIfAborted();
       const lim = AbortSignal.timeout(20000), r = await fetch(url, { headers: { apikey: key }, signal: signal && AbortSignal.any ? AbortSignal.any([signal, lim]) : signal || lim });
       if (r.ok) return await r.arrayBuffer();
-      if ((r.status === 429 || r.status >= 500) && n < 2) { await new Promise(f => setTimeout(f, 1500 * (n + 1))); continue; }
+      if ((r.status === 429 || r.status >= 500) && n < 3) { await new Promise(f => setTimeout(f, 1500 * 2 ** n)); continue; }
       const e = new Error('Météo-France ' + r.status); e.status = r.status; throw e;
     }
   } finally { leave(); }
