@@ -120,7 +120,7 @@ async function build(r) {
     const M5 = 300000, a = Math.floor(now / M5) * M5 + M5, end = run + 195 * 60000;
     for (let t = a; t <= end; t += t < a + 3600000 ? 2 * M5 : 3 * M5) fut.push({ t, kind: 'piaf', run });
   } else if (last && now - last.t < 40 * 60000) for (let k = 1; k <= 6; k++) fut.push({ t: last.t + k * 600000, kind: 'flow', k }); else past = [];
-  const H = 3600000, from = fut.length ? fut[fut.length - 1].t : now, mod = []; for (let t = Math.floor(from / H) * H + H, i = 0; i < (r.box ? 9 : 12); i++, t += H) mod.push({ t, kind: 'model' });
+  const H = 3600000, from = fut.length ? fut[fut.length - 1].t : now, mod = []; for (let t = Math.floor((from + (r.box ? H / 2 : 0)) / H) * H + H, i = 0; i < (r.box ? 9 : 12); i++, t += H) mod.push({ t, kind: 'model' });
   steps = [...past, ...fut, ...mod]; const nowI = Math.max(0, past.length - 1);
   ui.zones(past.length, fut.length, mod.length, !!r.box); ui.pos.max = steps.length - 1;
   let at = nowI; if (!first && keepT) at = steps.reduce((b, s, i) => Math.abs(s.t - keepT) < Math.abs(steps[b].t - keepT) ? i : b, 0);
@@ -135,7 +135,8 @@ function grid(i) {
   s.p = s.kind === 'radar' ? tiles(r, s.url, signal).then(decode)
     : s.kind === 'flow' ? (async () => { const g = await Promise.all([4, 3, 2, 1, 0].map(d => grid(last - d))); if (flowJob?.r !== r) flowJob = { r, f: flowOf(g, N, r.z > 6 ? 128 : 256) }; return advect(g[4], N, flowJob.f.v, flowJob.f.C, s.k); })()
     : s.kind === 'mf500' ? (async () => {
-      const o = await radar500(signal), base = s.url ? await tiles(r, s.url, signal).then(decode).catch(() => null) : null;
+      const quick = s.url ? tiles(r, s.url, signal).then(decode).catch(() => null) : null, o = await radar500(signal).catch(() => null), base = await quick;
+      if (!o) { if (!base) throw new Error('radar'); s.kind = 'radar'; ui.note.textContent = 'Radar 500 m momentanément indisponible : radar habituel affiché.'; setTimeout(() => { s.p = null; }, 60000); return base; }
       s.t = o.t; const [la, lo] = axes(r); return MF.radarGrid(o, la, lo, fromRate, base);
     })()
     : s.kind === 'piaf' ? MF.field(s.run, s.t, r.box, signal).then(g => { const [la, lo] = axes(r); return MF.fieldGrid(g, la, lo, fromRate); })

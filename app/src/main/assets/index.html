@@ -345,7 +345,7 @@ $('ksave').onclick = async () => {
   const F = await import('./mf.js'), k = F.cleanKey($('kval').value); if (k.length < 20) { $('kmsg').textContent = 'Colle la clé complète : elle est très longue.'; return; }
   $('ksave').disabled = true; $('kmsg').textContent = 'Vérification…';
   try { await F.checkKey(k); F.setKey(k); $('kval').value = ''; if (!$('key').hidden) { closeSheets(); refresh(true); openRadar(); } }
-  catch (e) { $('kmsg').textContent = e.status === 401 ? 'Clé refusée : vérifie que tu as copié le token entier et qu\'il n\'a pas expiré.' : e.status === 403 ? 'Clé valable, mais sans accès à PIAF : abonne-toi à cette API, puis génère une nouvelle clé.' : 'Météo-France ne répond pas. Réessaie dans un instant.'; }
+  catch (e) { $('kmsg').textContent = e.status === 401 || e.status === 500 ? 'Météo-France refuse cette clé. Vérifie que tu as copié le token entier et qu\'il n\'a pas expiré. Si elle est bonne, réessaie dans quelques minutes.' : e.status === 403 ? 'Clé valable, mais sans accès à PIAF : abonne-toi à cette API, puis génère une nouvelle clé.' : 'Météo-France ne répond pas. Réessaie dans un instant.'; }
   $('ksave').disabled = false;
 };
 $('kdel').onclick = async () => { (await import('./mf.js')).setKey(''); $('kdel').hidden = true; $('kmsg').textContent = 'Clé supprimée.'; refresh(true); };

@@ -72,8 +72,14 @@ export const checkKey = key => latestRun(null, key);
 export async function field(run, t, box, signal) { const g = readGrib(await get(piaf(run, t, box, 'PT5M'), signal)); for (let i = 0; i < g.v.length; i++) g.v[i] *= 12; return g; }
 /* Cumuls par quart d'heure au-dessus d'un lieu : [{ end: ms, mm }] sur 3 h */
 export async function point(lat, lon) {
-  const run = await latestRun(), ts = []; for (let k = 1; k <= 13; k++) ts.push(run + k * 15 * MIN);
-  return Promise.all(ts.filter(t => t > Date.now()).map(async t => { const g = readGrib(await get(piaf(run, t, around(lat, lon), 'PT15M'))); return { end: t, mm: at(g, lat, lon) || 0 }; }));
+  const newest = await latestRun(), b = around(lat, lon);
+  // Ces cumuls paraissent parfois plus tard que les images : on remonte jusqu'au dernier calcul complet.
+  for (let k = 0; k < 5; k++) {
+    const run = newest - k * STEP, ts = []; for (let q = 1; q <= 13; q++) { const t = run + q * 15 * MIN; if (t > Date.now()) ts.push(t); }
+    const one = async t => ({ end: t, mm: at(readGrib(await get(piaf(run, t, b, 'PT15M'))), lat, lon) || 0 });
+    try { const last = await one(ts.pop()); return [...await Promise.all(ts.map(one)), last]; } catch (e) { if (e.status !== 404) throw e; }
+  }
+  return null;
 }
 
 /* ---- Radar 500 m ---- */
