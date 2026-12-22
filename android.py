@@ -33,5 +33,5 @@ S(900,1500,200,1520,400); time.sleep(1); L('horizontal', ev('data.at')==a, 'déf
 S(540,1800,540,700,400); time.sleep(1.5); y=ev('scrollY'); S(540,900,540,1100,300); time.sleep(1.5); L('depuis le milieu', y, ev('scrollY'), ev('data.at')==a); ev('scrollTo(0,0)'); time.sleep(.5)
 p=subprocess.Popen('adb shell input swipe 540 800 540 1600 1500',shell=True); time.sleep(1.2); shot('tire'); p.wait(); time.sleep(.3); shot('tourne'); L('en cours', ev("$('pull').className"))
 time.sleep(10); L('tiré', ev('data.at')!=a, ev("$('pull').className"), ev("$('upd').textContent")); shot('apres')
-ev("$('long').scrollIntoView();1"); time.sleep(1); shot('long'); L(ev("$('long').innerText.slice(0,200)"))
+L('jours', ev("$('days').innerText.replace(/\\n+/g,' ')"), ev("!$('long')")); ev("$('days').scrollIntoView();1"); time.sleep(1); shot('jours')
 L('plantages', len(re.findall('FATAL EXCEPTION', sh('adb logcat -d'))))
