@@ -10,7 +10,7 @@ export const cleanKey = s => (String(s).match(/[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,
 export const getKey = () => { try { return localStorage.getItem('mfkey') || ''; } catch { return ''; } };
 export const setKey = k => { try { k ? localStorage.setItem('mfkey', k) : localStorage.removeItem('mfkey'); } catch { } };
 
-let slots = 4; const queue = [];
+let slots = 6; const queue = [];
 const enter = () => slots > 0 ? (slots--, Promise.resolve()) : new Promise(r => queue.push(r)), leave = () => { const n = queue.shift(); n ? n() : slots++; };
 async function get(url, signal, key = getKey()) {
   await enter();
@@ -73,9 +73,10 @@ export const checkKey = key => latestRun(null, key);
 export async function field(run, t, box, signal) { const g = readGrib(await get(piaf(run, t, box, 'PT5M'), signal)); for (let i = 0; i < g.v.length; i++) g.v[i] *= 12; return g; }
 /* Cumuls par quart d'heure au-dessus d'un lieu : [{ end: ms, mm }] sur 3 h */
 export async function point(lat, lon) {
-  const newest = await latestRun(), b = around(lat, lon);
+  // Sans attendre la recherche du dernier calcul : on tente directement le plus récent possible.
+  const newest = known && Date.now() - known.seen < 2 * MIN ? known.run : Math.floor((Date.now() - 9 * MIN) / STEP) * STEP, b = around(lat, lon);
   // Ces cumuls paraissent parfois plus tard que les images : on remonte jusqu'au dernier calcul complet.
-  for (let k = 0; k < 5; k++) {
+  for (let k = 0; k < 8; k++) {
     const run = newest - k * STEP, ts = []; for (let q = 1; q <= 13; q++) { const t = run + q * 15 * MIN; if (t > Date.now()) ts.push(t); }
     const one = async t => ({ end: t, mm: at(readGrib(await get(piaf(run, t, b, 'PT15M'))), lat, lon) || 0 });
     try { const last = await one(ts.pop()); return [...await Promise.all(ts.map(one)), last]; } catch (e) { if (e.status !== 404) throw e; }
