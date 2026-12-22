@@ -2,7 +2,12 @@ import subprocess, json, os, re, io, time, csv, urllib.request
 subprocess.run([__import__('sys').executable, '-m', 'pip', 'install', '-q', '--break-system-packages', 'xlrd==2.0.1', 'h5py', 'numpy']); __import__('site').main() if 0 else None; import sys, site, importlib; sys.path.append(site.getusersitepackages()); importlib.invalidate_caches()
 import xlrd, h5py, numpy as np
 os.makedirs('probe', exist_ok=True); out = []; L = lambda *a: out.append(' '.join(map(str, a)))
-get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'meteo-test'}), timeout=120).read()
+
+def get(u):
+    for n in range(12):
+        try: return urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'meteo-test'}), timeout=12 if 'open-meteo' in u else 90).read()
+        except Exception as e: err = e; time.sleep(3)
+    raise err
 try:
     b = xlrd.open_workbook(file_contents=get('https://static.data.gouv.fr/resources/donnees-temps-reel-de-mesure-des-concentrations-de-polluants-atmospheriques-reglementes-1/20260825-125844/fr-2026-d-07082026-1.xls'))
     C = {}
