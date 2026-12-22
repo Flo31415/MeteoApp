@@ -52,13 +52,14 @@ section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hi
 .link{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:52px;color:var(--rain);font-weight:500}
 #air{padding:18px 20px 20px}#air small{color:var(--soft);font-size:14px;display:block}.aq{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px}.aq b{font-size:22px;font-weight:400}.aq span{color:var(--soft)}
 .scale{position:relative;display:flex;gap:3px;margin-bottom:18px}.scale i{flex:1;height:8px;border-radius:4px}.scale u{position:absolute;top:-4px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--card);border:4px solid var(--ink)}
-.pol{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.pol b{font-size:18px;font-weight:400}#air p{margin:14px 0 0;color:var(--soft);font-size:14px}
+.pol{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.pol b{font-size:18px;font-weight:400}#air .pol+.pol{margin-top:14px}#air h4{font-size:14px;font-weight:500;margin:16px 0 6px}#air p{margin:14px 0 0;color:var(--soft);font-size:14px}
 #fav{margin-right:-12px}.star{color:var(--soft)}.star[aria-pressed=true]{color:#E9A400}.star[aria-pressed=true] path{fill:currentColor}
 #radar{display:flex;flex-direction:column;overflow:hidden}#radar>.bar{padding:0 16px;flex:none;width:100%}#radar>div{max-width:none}#radar>.bar span{font-size:18px}
 #map{flex:1;max-width:none;margin:0;padding:0;background:var(--line);font:inherit;z-index:0}.pin{width:18px;height:18px;border-radius:50%;background:#D9304F;border:3px solid #fff;box-shadow:0 1px 4px #0006}
 .maplibregl-ctrl-attrib{font:11px/1.4 Roboto,system-ui,sans-serif!important}.dark .maplibregl-ctrl.maplibregl-ctrl-attrib{background:#1A212CCC;color:var(--soft)}.dark .maplibregl-ctrl-attrib a{color:var(--rain)}
 #rkind{color:var(--soft);font-size:14px;min-height:20px}#rnote{color:var(--soft);font-size:13px}#rnote:empty{display:none}
 .zones{display:flex;margin:0 8px 12px 56px;color:var(--soft);font-size:12px;gap:3px}.zones span{border-top:4px solid;padding-top:3px;overflow:hidden;white-space:nowrap}.zones span:nth-child(1){border-color:var(--rain)}.zones span:nth-child(2){border-color:var(--hot)}.zones span:nth-child(3){border-color:var(--cloud)}
+.maplibregl-ctrl-group{border-radius:14px!important;overflow:hidden;background:var(--card)!important;box-shadow:0 1px 6px #0003!important}.maplibregl-ctrl-group button{width:44px!important;height:44px!important;border-color:var(--line)!important}.dark .maplibregl-ctrl-group .maplibregl-ctrl-icon{filter:invert(1)}
 #rctl{flex:none;width:100%;padding:10px 16px 18px}.play{display:flex;align-items:center;gap:8px}.play input{height:44px;border:0;accent-color:var(--rain)}#rtime{font-weight:500}
 #key label{display:block;margin:20px 0 0;font-size:14px;color:var(--soft)}#key input{width:100%}#kmsg{min-height:24px;margin:8px 0}.main{width:100%;height:48px;border-radius:24px;background:var(--rain);color:var(--bg);font-weight:500;text-align:center}.main:disabled{opacity:.6}
 .leg{display:flex;align-items:center;gap:10px;color:var(--soft);font-size:13px}.leg i{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#CFC9B8,#3FB6E8,#00699B,#FFE000,#FF7A00,#D00000)}
@@ -69,6 +70,7 @@ input{font:inherit;font-size:18px;color:inherit;flex:1;height:48px;border:0;bord
 input:focus{outline:0;border-color:var(--rain)}input::placeholder{color:var(--soft)}
 .row{display:flex;align-items:center;border-bottom:1px solid var(--line)}
 .row>button:first-child{flex:1;min-height:60px;display:flex;align-items:center;gap:14px}
+.bin{color:var(--soft)}.row .ic+.ic{margin-left:4px}.undo{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border-radius:14px;padding:0 16px;min-height:52px;margin-top:8px}.undo button{color:var(--rain);font-weight:500;min-height:44px}
 .row small{display:block;color:var(--soft)}.row .ic{margin:0 -12px 0 0}
 h2{font-size:22px;font-weight:400;margin:8px 0 4px}h3{font-size:16px;font-weight:500;margin:24px 0 4px}
 .sheet p{color:var(--soft);margin:4px 0}.seg{padding:12px 0;border-bottom:1px solid var(--line)}.seg small{display:block;color:var(--soft);font-size:14px}
@@ -178,9 +180,15 @@ function renderAir(key) {
   const v = airAt(key, 'european_aqi'); $('air').hidden = v === null; if (v === null) return;
   const a = aqi(v), i = AQI.indexOf(a), lo = i * 20, pos = (Math.min(i, 5) + Math.min(1, (v - lo) / 20)) / 6 * 100, H = data.air.hourly;
   const pol = [['PM2,5', 'pm2_5'], ['PM10', 'pm10'], ['NO₂', 'nitrogen_dioxide'], ['Ozone', 'ozone']].map(([n, k]) => { const x = airAt(key, k); return `<div><small>${n}</small><b>${x === null ? '–' : fr(x, x < 10 ? 1 : 0)}</b></div>`; }).join('');
+  let meas = ''; const G = data.meas && Object.fromEntries(Object.entries(data.meas).filter(x => Date.now() - x[1].end < 6 * 36e5));
+  if (G && Object.keys(G).length) {
+    const when = e => { const d = new Date(e + data.f.offset * 1000); return d.getUTCHours() + ' h'; }, last = Math.max(...Object.values(G).map(x => x.end));
+    const by = {}; for (const x of Object.values(G)) by[x.name] = x.km; // stations utilisées
+    meas = `<h4>Mesuré à ${when(last)}</h4><div class="pol">${[['PM2,5', 'pm2_5'], ['PM10', 'pm10'], ['NO₂', 'nitrogen_dioxide'], ['Ozone', 'ozone']].map(([n, k]) => { const x = G[k]; return `<div><small>${n}</small><b>${x ? fr(x.v, x.v < 10 ? 1 : 0) : '–'}</b>${x && x.end !== last ? `<small>à ${when(x.end)}</small>` : ''}</div>`; }).join('')}</div><p>Station${Object.keys(by).length > 1 ? 's' : ''} : ${Object.entries(by).sort((a, b) => a[1] - b[1]).map(([n, d]) => `${esc(n)} (${d < 1 ? 'moins de 1' : Math.round(d)} km)`).join(', ')}.</p>`;
+  }
   const day = d => Math.max(...H.time.map((t, i) => t.startsWith(d) && H.european_aqi[i] !== null ? H.european_aqi[i] : -1)), tom = new Date(Date.parse(key.slice(0, 10) + 'T12:00Z') + 864e5).toISOString().slice(0, 10), m = day(tom);
   const pl = Object.keys(POLLEN).map(k => [POLLEN[k], Math.max(0, ...H.time.map((t, i) => t.startsWith(key.slice(0, 10)) && H[k] ? H[k][i] || 0 : 0))]).filter(x => x[1] >= 1).sort((x, y) => y[1] - x[1]);
-  $('air').innerHTML = `<small>Qualité de l'air</small><div class="aq"><b>${a[1]}</b><span>indice ${Math.round(v)}</span></div><div class="scale" aria-hidden="true">${AQI.map(x => `<i style="background:${x[2]}"></i>`).join('')}<u style="left:${Math.min(98, Math.max(2, pos))}%"></u></div><div class="pol">${pol}</div><p>En µg/m³.${m >= 0 ? ` Demain, au plus haut : ${aqi(m)[1].toLowerCase()} (${Math.round(m)}).` : ''}</p>${pl.length ? `<p>Pollens aujourd'hui, en grains/m³ : ${pl.map(x => `${x[0]} ${fr(x[1])}`).join(', ')}.</p>` : ''}`;
+  $('air').innerHTML = `<small>Qualité de l'air</small><div class="aq"><b>${a[1]}</b><span>indice ${Math.round(v)}</span></div><div class="scale" aria-hidden="true">${AQI.map(x => `<i style="background:${x[2]}"></i>`).join('')}<u style="left:${Math.min(98, Math.max(2, pos))}%"></u></div>${meas ? '<h4>Estimation maintenant</h4>' : ''}<div class="pol">${pol}</div>${meas}<p>En µg/m³.${m >= 0 ? ` Demain, au plus haut : ${aqi(m)[1].toLowerCase()} (${Math.round(m)}).` : ''}</p>${pl.length ? `<p>Pollens aujourd'hui, en grains/m³ : ${pl.map(x => `${x[0]} ${fr(x[1])}`).join(', ')}.</p>` : ''}`;
 }
 function render() {
   $('pname').textContent = place ? place.name : 'Choisir un lieu';
@@ -245,6 +253,7 @@ async function refresh(force) {
     // Le reste arrive ensuite, sans bloquer l'affichage.
     const done = part => { if (id !== seq) return; Object.assign(data, part); save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; };
     getJSON(airUrl(p.lat, p.lon)).then(air => done({ air }), () => done({ air: null }));
+    import('./air.js').then(m => m.measured(p.lat, p.lon)).then(meas => { if (meas) done({ meas }); }).catch(() => {}); // stations françaises
     const ru = rainUrl(p.lat, p.lon, p.cc);
     const model = getJSON(ru.url).catch(e => e.status === 400 ? getJSON(ru.url.replace(/models=.*/, 'models=best_match')) : Promise.reject(e)).then(x => mergeRain(x, ru.chain)).catch(() => null);
     const rad = import('./radar-point.js').then(m => m.nowcast(p.lat, p.lon)).catch(() => null); // sans radar, la phrase reste celle du modèle
@@ -284,7 +293,7 @@ let results = [], timer, qseq = 0;
 const PIN = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--rain)" stroke-width="2"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="var(--rain)"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
 function openSheet(id) { closeSheets(); $(id).hidden = false; $(id).scrollTop = 0; document.body.style.overflow = 'hidden'; applyTheme(); }
 function closeSheets() { radar?.stop(); document.querySelectorAll('.sheet').forEach(s => s.hidden = true); document.body.style.overflow = ''; document.activeElement?.blur(); applyTheme(); }
-function openSearch() { openSheet('search'); $('q').value = ''; showSaved(); if (place && !favs.length && !saved.length) $('q').focus(); }
+function openSearch() { undo = null; openSheet('search'); $('q').value = ''; showSaved(); if (place && !favs.length && !saved.length) $('q').focus(); }
 const STAR = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.500l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg>';
 const isFav = p => favs.some(s => keyOf(s) === keyOf(p));
 function setStar(b, on) { b.innerHTML = STAR; b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Retirer des favoris' : 'Ajouter aux favoris'); }
@@ -293,10 +302,16 @@ function toggleFav(p) {
   save('favs', favs);
 }
 $('fav').onclick = () => { toggleFav(place); setStar($('fav'), isFav(place)); };
-function rows(list, off = 0) { return list.map((p, i) => `<div class="row"><button data-i="${off + i}"><span>${esc(p.name)}<small>${esc(p.sub || '')}</small></span></button><button class="ic star" data-star="${off + i}" aria-pressed="${isFav(p)}" aria-label="${isFav(p) ? 'Retirer' : 'Ajouter'} ${esc(p.name)} ${isFav(p) ? 'des' : 'aux'} favoris">${STAR}</button></div>`).join(''); }
+const X = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`, BIN = X('M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5');
+const binBtn = (p, i) => `<button class="ic bin" data-del="${i}" aria-label="Supprimer ${esc(p.name)}">${BIN}</button>`;
+let undo = null;
+function removePlace(p) {
+  undo = { p, favs, saved }; const k = keyOf(p); favs = favs.filter(s => keyOf(s) !== k); saved = saved.filter(s => keyOf(s) !== k); save('favs', favs); save('saved', saved); render(); showSaved();
+}
+function rows(list, off = 0, fav, del) { return list.map((p, i) => `<div class="row"><button data-i="${off + i}"><span>${esc(p.name)}<small>${esc(p.sub || '')}</small></span></button>${fav ? '' : `<button class="ic star" data-star="${off + i}" aria-pressed="${isFav(p)}" aria-label="${isFav(p) ? 'Retirer' : 'Ajouter'} ${esc(p.name)} ${isFav(p) ? 'des' : 'aux'} favoris">${STAR}</button>`}${del ? binBtn(p, off + i) : ''}</div>`).join(''); }
 function showSaved() {
   const rec = saved.filter(p => !isFav(p)); results = [...favs, ...rec];
-  $('list').innerHTML = `<div class="row"><button data-here>${PIN}<span>Ma position</span></button></div>` + (favs.length ? '<h3>Favoris</h3>' + rows(favs) : '') + (rec.length ? '<h3>Récents</h3>' + rows(rec, favs.length) : '') + (favs.length ? '' : "<p style=\"margin-top:16px\">Touche l'étoile d'une ville pour l'ajouter à tes favoris.</p>");
+  $('list').innerHTML = (undo ? `<div class="undo"><span>${esc(undo.p.name)} : supprimé de la liste</span><button data-undo>Annuler</button></div>` : '') + `<div class="row"><button data-here>${PIN}<span>Ma position</span></button></div>` + (favs.length ? '<h3>Favoris</h3>' + rows(favs, 0, true, true) : '') + (rec.length ? '<h3>Récents</h3>' + rows(rec, favs.length, false, true) : '') + (favs.length ? '' : "<p style=\"margin-top:16px\">Touche l'étoile d'une ville pour l'ajouter à tes favoris.</p>");
 }
 $('q').oninput = () => {
   clearTimeout(timer); const q = $('q').value.trim(), id = ++qseq; if (q.length < 2) return showSaved();
@@ -312,6 +327,8 @@ $('q').onkeydown = e => { if (e.key === 'Enter') $('q').blur(); };
 $('list').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   if ('here' in b.dataset) return locate();
+  if ('undo' in b.dataset) { ({ favs, saved } = undo); undo = null; save('favs', favs); save('saved', saved); render(); return showSaved(); }
+  if (b.dataset.del) return removePlace(results[+b.dataset.del]);
   if (b.dataset.star) {
     const p = results[+b.dataset.star]; toggleFav(p); render();
     if ($('q').value.trim().length < 2) showSaved(); else setStar(b, isFav(p));
@@ -325,7 +342,7 @@ function openModels() {
   const now = localISO().slice(0, 13) + ':00', hs = data.f.hours.filter(h => h.time >= now);
   const when = s => { const d = t => dayName(t.slice(0, 10), true) + ' à ' + hh(t); return s.from === now ? `Jusqu'à ${d(s.to)}` : `De ${d(s.from)} à ${d(s.to)}`.replace(/^De ([^à]+à \d+ h) à /, 'Du $1 au '); };
   const list = k => segments(hs, k).map(s => { const m = MODELS[s.model]; return `<div class="seg">${esc(m[0])} · ${m[2] === 'variable' ? 'maille variable' : 'maille de ' + m[2]}<small>${esc(m[1])}</small><small>${when(s)}</small></div>`; }).join('');
-  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><h3>Pluie des prochaines heures</h3><p>${data.rain && data.rain.length ? (data.rain.some(s => s.m === 'piaf') ? 'PIAF de Météo-France pendant 3 heures, puis ' : data.rain.some(s => s.m === 'radar') ? 'Radar prolongé pendant la première heure, puis ' : '') + esc(RAIN15[data.rain[data.rain.length - 1].m]) + ", par quart d'heure." : 'Indisponible.'} Une averse qui se forme sur place peut échapper à la prévision.</p><p><button class="link" data-key>Clé Météo-France</button></p><h3>Qualité de l'air</h3><p>Indice européen horaire, modèle CAMS de Copernicus (maille d'environ 11 km en Europe). Il ne voit pas la pollution d'une rue précise.</p><h3>Sources</h3><p><a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0), services météo nationaux, CAMS ENSEMBLE, <a href="https://www.rainviewer.com/">Rain Viewer</a>, <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p>`;
+  $('mbody').innerHTML = `<h2>Modèles pour ${esc(place.name)}</h2><p>Le modèle le plus fin d'abord, puis un autre prend le relais quand il s'arrête.</p><h3>Température</h3>${list('mt')}<h3>Ciel et pluie</h3>${list('mw')}<p style="margin-top:20px">La probabilité de pluie vient souvent d'un modèle plus large, car tous n'en publient pas. Elle peut donc différer de l'icône.</p><h3>Pluie des prochaines heures</h3><p>${data.rain && data.rain.length ? (data.rain.some(s => s.m === 'piaf') ? 'PIAF de Météo-France pendant 3 heures, puis ' : data.rain.some(s => s.m === 'radar') ? 'Radar prolongé pendant la première heure, puis ' : '') + esc(RAIN15[data.rain[data.rain.length - 1].m]) + ", par quart d'heure." : 'Indisponible.'} Une averse qui se forme sur place peut échapper à la prévision.</p><p><button class="link" data-key>Clé Météo-France</button></p><h3>Qualité de l'air</h3><p>Indice européen horaire, modèle CAMS de Copernicus (maille d'environ 11 km en Europe). Il ne voit pas la pollution d'une rue précise.</p><p>En France, « Mesuré » vient des stations officielles de fond à moins de 30 km, hors trafic. Ces mesures paraissent avec 1 à 3 heures de retard.</p><h3>Sources</h3><p><a href="https://open-meteo.com">Open-Meteo</a> (CC BY 4.0), services météo nationaux, CAMS ENSEMBLE, LCSQA et AASQA (Geod'air), <a href="https://www.rainviewer.com/">Rain Viewer</a>, <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.</p>`;
   openSheet('models');
 }
 

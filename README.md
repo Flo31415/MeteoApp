@@ -12,3 +12,5 @@ Données : [Open-Meteo](https://open-meteo.com) (CC BY 4.0, usage non commercial
 Carte : [OpenFreeMap](https://openfreemap.org), © OpenMapTiles, © OpenStreetMap. Bibliothèques : MapLibre GL JS (BSD-3) et `@openmeteo/weather-map-layer` (GPL-2.0, dans `assets/lib/om`).
 
 En France, avec une clé personnelle gratuite du [portail API de Météo-France](https://portail-api.meteofrance.fr) saisie dans l'appli : radar à 500 m et prévision de pluie PIAF sur 3 h (`app/src/main/assets/mf.js`, lecture HDF5 par jsfive). Aucune clé n'est stockée dans ce dépôt.
+
+Qualité de l'air : estimation CAMS partout, et en France mesures horaires des stations de fond ([LCSQA, Geod'air](https://www.data.gouv.fr/datasets/5b98b648634f415309d52a50), Licence Ouverte), lues par morceaux (`app/src/main/assets/air.js`).

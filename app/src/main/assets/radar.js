@@ -27,7 +27,7 @@ function regionAt(lng, lat, zoom) {
 const corners = r => { const w = xLon(r.x / r.n), e = xLon((r.x + 2) / r.n), a = yLat(r.y / r.n), b = yLat((r.y + 2) / r.n); return [[w, a], [e, a], [e, b], [w, b]]; };
 
 async function get(u, signal) { for (let n = 0; ; n++) try { return await fetch(u, { signal: AbortSignal.any ? AbortSignal.any([signal, AbortSignal.timeout(8000 + 6000 * n)]) : signal }); } catch (e) { if (signal.aborted || n > 1) throw e; } }
-async function json(u, signal) { const r = await get(u, signal); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function json(u, signal = new AbortController().signal) { const r = await get(u, signal); if (!r.ok) throw new Error(r.status); return r.json(); }
 async function bitmap(u, signal) { const r = await get(u, signal); if (!r.ok) throw new Error(r.status); return createImageBitmap(await r.blob()); }
 
 async function tiles(r, url, signal) {
@@ -87,7 +87,7 @@ function radar500(signal) {
 }
 const axes = r => { const a = [], b = []; for (let i = 0; i < N; i++) { const f = (i + .5) * 2 / N; a.push(yLat((r.y + f) / r.n)); b.push(xLon((r.x + f) / r.n)); } return [a, b]; };
 function mfBox() { // vue actuelle, avec une marge pour se déplacer un peu
-  const b = map.getBounds(), w = (b.getEast() - b.getWest()) * .25, h = (b.getNorth() - b.getSouth()) * .25, D = MF.DOMAIN;
+  const b = map.getBounds(), dx = b.getEast() - b.getWest(), dy = b.getNorth() - b.getSouth(), w = Math.max(dx * .25, (1.4 - dx) / 2), h = Math.max(dy * .25, (1.2 - dy) / 2), D = MF.DOMAIN;
   return { s: Math.max(D.s, b.getSouth() - h), n: Math.min(D.n, b.getNorth() + h), w: Math.max(D.w, b.getWest() - w), e: Math.min(D.e, b.getEast() + w) };
 }
 const mfReady = () => { const c = map.getCenter(); return !!MF.getKey() && MF.inside(c.lat, c.lng) && map.getZoom() >= 5.9; };
@@ -173,25 +173,44 @@ function play() {
 
 /* ---- Carte ---- */
 let chainCountry = () => '';
+/* Fond « bright » d'OpenFreeMap, repeint en teintes douces pour laisser ressortir la pluie. */
+const PALETTE = {
+  light: { land: '#F7F4EE', town: '#EFEBE3', green: '#DDEBD2', wood: '#CFE3C2', sand: '#F3EACB', water: '#B5D8EE', build: '#E6E0D6', road: '#FFFFFF', main: '#FCE9BE', big: '#F8D48F', edge: '#DDD4C6', rail: '#CFC9BF', border: '#A79FB5', text: '#26303B', soft: '#5C6875', halo: '#FFFFFFDD', wtext: '#3F78A3' },
+  dark: { land: '#222B37', town: '#293341', green: '#243730', wood: '#21352C', sand: '#3A372B', water: '#101A27', build: '#303B4A', road: '#3D4A5C', main: '#4A596E', big: '#5D6E86', edge: '#1B232E', rail: '#3B4656', border: '#7C88A0', text: '#E3EAF2', soft: '#A9B6C5', halo: '#141B25DD', wtext: '#7FA9CB' }
+};
+const styles = {};
+async function mapStyle(dark) {
+  const k = dark ? 'dark' : 'light'; if (styles[k]) return styles[k];
+  const st = await json('https://tiles.openfreemap.org/styles/bright'), P = PALETTE[k];
+  st.layers = st.layers.filter(l => !/^poi_|shield|oneway|hatching|commercial|industrial|hospital|school|cemetery|railway-(transit|service)|cablecar|ice-shelf/.test(l.id));
+  for (const l of st.layers) {
+    const p = l.paint ||= {}, id = l.id;
+    if (l.type === 'background') p['background-color'] = P.land;
+    else if (l.type === 'fill') {
+      delete p['fill-outline-color']; delete p['fill-pattern'];
+      p['fill-color'] = /^water/.test(id) ? P.water : /wood/.test(id) ? P.wood : /grass|park/.test(id) ? P.green : /sand/.test(id) ? P.sand : /residential|suburb|railway|aeroway|highway-area/.test(id) ? P.town : /building/.test(id) ? P.build : /glacier/.test(id) ? (dark ? '#3A4655' : '#FFFFFF') : P.land;
+      if (/wood/.test(id)) p['fill-opacity'] = .8;
+    } else if (l.type === 'line') p['line-color'] = /^waterway/.test(id) ? P.water : /boundary/.test(id) ? P.border : /casing/.test(id) ? P.edge : /railway/.test(id) ? P.rail : /motorway/.test(id) ? P.big : /primary|trunk|secondary|link/.test(id) ? P.main : /ferry/.test(id) ? P.wtext : P.road;
+    else if (l.type === 'symbol') {
+      const w = /^water/.test(id), t = l.layout?.['text-field']; p['text-color'] = w ? P.wtext : /highway|label_other|village|state|airport/.test(id) ? P.soft : P.text; p['text-halo-color'] = P.halo; p['text-halo-width'] = 1.4;
+      if (t && /name/.test(JSON.stringify(t))) l.layout['text-field'] = ['coalesce', ['get', 'name:fr'], ['get', 'name:latin'], ['get', 'name']];
+    }
+  }
+  return styles[k] = st;
+}
 function addRain() {
   if (map.getSource('rain')) return;
   const L = map.getStyle().layers;
-  for (const l of L) if (l.type === 'symbol' && l.layout?.['text-field'] && /name/.test(JSON.stringify(l.layout['text-field']))) map.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:fr'], ['get', 'name:latin'], ['get', 'name']]);
-  if (/dark$/.test(styled)) for (const l of L) { // carte sombre plus lisible
-    if (l.type === 'symbol' && l.layout?.['text-field']) { map.setPaintProperty(l.id, 'text-color', '#C3CCD8'); map.setPaintProperty(l.id, 'text-halo-color', '#10151D'); }
-    if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#232A35');
-    if (l.id === 'water') map.setPaintProperty(l.id, 'fill-color', '#141A23');
-  }
   map.addSource('rain', { type: 'canvas', canvas, coordinates: corners(region || regionAt(place.lon, place.lat, map.getZoom())), animate: false });
-  map.addLayer({ id: 'rain', type: 'raster', source: 'rain', paint: { 'raster-opacity': .75, 'raster-fade-duration': 0 } }, L.find(l => l.type === 'symbol')?.id);
+  map.addLayer({ id: 'rain', type: 'raster', source: 'rain', paint: { 'raster-opacity': .75, 'raster-fade-duration': 0 } }, L.find(l => /^boundary/.test(l.id) || l.type === 'symbol')?.id);
 }
 export async function open(o) {
   ui = o.ui; place = o.place; cc = o.cc; offset = o.offset; chainCountry = o.country; stop();
-  const style = 'https://tiles.openfreemap.org/styles/' + (o.dark ? 'dark' : 'positron'), at = [place.lon, place.lat], zoom = MF.getKey() && MF.inside(place.lat, place.lon) ? 7.5 : 6.5;
+  const style = await mapStyle(o.dark), at = [place.lon, place.lat], zoom = MF.getKey() && MF.inside(place.lat, place.lon) ? 7.5 : 6.5;
   if (!map) {
     styled = style;
-    map = new maplibregl.Map({ container: o.box, style, center: at, zoom, minZoom: 2.5, maxZoom: 10, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: true });
-    map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: '<a href="https://www.rainviewer.com/">Rain Viewer</a> · <a href="https://open-meteo.com">Open-Meteo</a> · Météo-France' }));
+    map = new maplibregl.Map({ container: o.box, style, center: at, zoom, minZoom: 2.5, maxZoom: 16, attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: true });
+    map.touchZoomRotate.disableRotation(); map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right'); map.addControl(new maplibregl.AttributionControl({ compact: false, customAttribution: '<a href="https://www.rainviewer.com/">Rain Viewer</a> · <a href="https://open-meteo.com">Open-Meteo</a> · Météo-France' }));
     const el = document.createElement('div'); el.className = 'pin'; marker = new maplibregl.Marker({ element: el }).setLngLat(at).addTo(map);
     map.on('style.load', () => { addRain(); if (steps[cur]?.done) grid(cur).then(draw); });
     map.on('moveend', () => { if (ui.hidden() || !region) return; const c = map.getCenter(), r = regionAt(c.lng, c.lat, map.getZoom()); if (r.id !== region.id || (region.box ? !mfReady() || outOfBox(region.box) : mfReady() && !region.failed)) { stop(); build(r); } });
