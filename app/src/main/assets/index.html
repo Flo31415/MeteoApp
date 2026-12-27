@@ -38,11 +38,13 @@ section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hi
 .h .plot{height:84px;width:100%}.h .pr{height:18px;color:var(--rain);font-weight:500}.h svg{margin:4px 0}
 .curve{position:absolute;left:0;top:0;pointer-events:none}
 .curve text{fill:var(--ink);font-size:15px;font-weight:500;text-anchor:middle}
-.day{display:grid;grid-template-columns:1fr 52px 36px 88px;align-items:center;width:100%;padding:0 20px;min-height:56px}
+.day{display:grid;grid-template-columns:1fr 72px 36px 88px;align-items:center;width:100%;padding:0 20px;min-height:56px}
 .day+.strip{border-top:0}
 .dwrap+.dwrap{border-top:1px solid var(--line)}
 .day .pr{color:var(--rain);font-size:13px;font-weight:500;text-align:right;padding-right:8px}
 .day .pr small{display:block;color:var(--soft);font-weight:400;font-size:12px;white-space:nowrap}
+#view section{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+section.lift{position:relative;z-index:1;box-shadow:0 10px 30px #0005;outline:2px solid var(--rain);opacity:.96}
 #pull{position:fixed;top:0;left:50%;width:44px;height:44px;margin:0 -22px;border-radius:50%;background:var(--card);color:var(--rain);box-shadow:0 2px 8px #0004;display:grid;place-items:center;transform:translateY(-60px);z-index:1;opacity:0}#pull.on{opacity:1}#pull.back{transition:transform .2s}#pull.spin svg{animation:turn .8s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
 .day .tt{text-align:right;font-variant-numeric:tabular-nums}.day .tt i{font-style:normal;color:var(--soft);display:inline-block;width:42px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;padding:20px}
@@ -88,9 +90,9 @@ a{color:var(--rain)}[hidden]{display:none!important}
     <div class="now"><div id="temp"></div><div id="big"></div></div>
     <div id="cond"></div><div id="sub"></div>
     <button id="model"></button>
-    <section id="rain"></section>
-    <section><div class="tabs" role="tablist"><button role="tab" data-k="t">Température</button><button role="tab" data-k="mm">Pluie (mm)</button><button role="tab" data-k="wind">Vent (km/h)</button><button role="tab" data-k="air">Air</button></div><div class="strip" id="hours"></div></section>
+    <section id="hourly"><div class="tabs" role="tablist"><button role="tab" data-k="t">Température</button><button role="tab" data-k="mm">Pluie (mm)</button><button role="tab" data-k="wind">Vent (km/h)</button><button role="tab" data-k="air">Air</button></div><div class="strip" id="hours"></div></section>
     <section id="days"></section>
+    <section id="rain"></section>
     <section id="air"></section>
     <section class="grid" id="info"></section>
     <button id="upd"></button>
@@ -415,12 +417,48 @@ async function openRadar() {
 $('rain').onclick = e => { if (e.target.closest('[data-radar]')) openRadar(); }; $('mbody').onclick = e => { if (e.target.closest('[data-key]')) openKey(); }; $('place').onclick = openSearch; $('model').onclick = openModels; $('upd').onclick = () => refresh(true);
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
 document.querySelector('.tabs').onclick = e => { const k = e.target.dataset.k; if (k) { const x = $('hours').scrollLeft; tab = k; render(); $('hours').scrollLeft = x; } };
+/* Appui long sur une tuile pour la déplacer */
+let dragging = false;
+{
+  const V = $('view'), tiles = () => [...V.querySelectorAll(':scope>section')], order = load('order', []);
+  if (Array.isArray(order) && order.length) { const ids = tiles().map(t => t.id); [...order.filter(i => ids.includes(i)), ...ids.filter(i => !order.includes(i))].forEach(i => V.insertBefore($(i), $('upd'))); }
+  let el, T, timer, x0, y0, y, grab, raf, mute = 0;
+  const place1 = () => {
+    const top = y + scrollY - grab, L = tiles().filter(t => !t.hidden), i = L.indexOf(el), a = L[i - 1], b = L[i + 1], mid = t => t.offsetTop + t.offsetHeight / 2;
+    // On déplace la voisine et non la tuile tenue : le doigt garde ainsi sa cible.
+    const swap = (t, before) => { const from = t.offsetTop; V.insertBefore(t, before); t.animate([{ transform: `translateY(${from - t.offsetTop}px)` }, { transform: 'none' }], { duration: 160, easing: 'ease-out' }); };
+    if (a && top < mid(a)) swap(a, el.nextSibling); else if (b && top + el.offsetHeight > mid(b)) swap(b, el);
+    el.style.transform = `translateY(${top - el.offsetTop}px)`;
+  };
+  const loop = () => { if (!dragging) return; const e = 110, h = innerHeight, v = y < e ? y - e : y > h - e ? y - h + e : 0; if (v) scrollBy(0, v / 7); place1(); raf = requestAnimationFrame(loop); };
+  const move = e => {
+    const t = e.touches[0];
+    if (!dragging) { if (Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10 || e.touches.length > 1) end(); return; }
+    if (e.cancelable) e.preventDefault(); y = t.clientY;
+  };
+  const end = () => {
+    clearTimeout(timer); if (T) { T.removeEventListener('touchmove', move); T.removeEventListener('touchend', end); T.removeEventListener('touchcancel', end); T = null; }
+    if (!dragging) return; cancelAnimationFrame(raf); place1(); dragging = false; mute = Date.now();
+    const from = el.style.transform; el.style.transform = ''; el.classList.remove('lift'); el.animate([{ transform: from }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+    save('order', tiles().map(t => t.id));
+  };
+  V.addEventListener('touchstart', e => {
+    end(); el = e.target.closest('section'); if (!el || e.touches.length > 1) return;
+    T = e.target; x0 = e.touches[0].clientX; y = y0 = e.touches[0].clientY;
+    // Écouteurs posés sur l'élément touché : ils survivent à une mise à jour de la tuile pendant le geste.
+    T.addEventListener('touchmove', move, { passive: false }); T.addEventListener('touchend', end); T.addEventListener('touchcancel', end);
+    timer = setTimeout(() => { dragging = true; grab = y + scrollY - el.offsetTop; el.classList.add('lift'); if (N && N.buzz) N.buzz(); loop(); }, 450);
+  }, { passive: true });
+  V.addEventListener('contextmenu', e => e.preventDefault());
+  V.addEventListener('click', e => { if (dragging || Date.now() - mute < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+}
 /* Tirer vers le bas pour actualiser */
 {
   let y0 = 0, x0 = 0, d = 0, on = 0, busy = false; const P = $('pull'), put = y => { P.style.transform = `translateY(${y}px)`; P.firstChild.style.transform = busy ? '' : `rotate(${y * 3}deg)`; };
   const free = () => !busy && data && scrollY <= 0 && !document.querySelector('.sheet:not([hidden])');
   addEventListener('touchstart', e => { on = e.touches.length === 1 && free() ? 1 : 0; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; d = 0; }, { passive: true });
   addEventListener('touchmove', e => {
+    if (dragging) on = 0;
     if (!on || e.touches.length > 1) return; const y = e.touches[0].clientY - y0, x = Math.abs(e.touches[0].clientX - x0);
     if (on === 1) { if (Math.abs(y) < 8 && x < 8) return; if (y <= x || !free()) { on = 0; return; } on = 2; P.classList.remove('back'); P.classList.add('on'); }
     if (e.cancelable) e.preventDefault(); d = Math.max(0, y); put(Math.min(96, d * .5) - 50);
