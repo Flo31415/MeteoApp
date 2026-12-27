@@ -43,6 +43,11 @@ section{background:var(--card);border-radius:24px;margin-bottom:12px;overflow:hi
 .dwrap+.dwrap{border-top:1px solid var(--line)}
 .day .pr{color:var(--rain);font-size:13px;font-weight:500;text-align:right;padding-right:8px}
 .day .pr small{display:block;color:var(--soft);font-weight:400;font-size:12px;white-space:nowrap}
+#view section{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+section.lift{position:relative;z-index:1;box-shadow:0 10px 30px #0005;outline:2px solid var(--rain);opacity:.96}
+#more{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:52px;border-top:1px solid var(--line);color:var(--rain);font-weight:500}#more[aria-expanded=true] svg{transform:rotate(180deg)}
+#hours{padding-top:8px}
+.dates{position:absolute;inset:0;display:flex;pointer-events:none}.dates div{flex:none}.dates div+div{border-left:2px solid var(--cloud)}.dates span{position:sticky;left:4px;display:inline-block;padding:0 8px;font-size:13px;font-weight:500;color:var(--soft);white-space:nowrap}
 #pull{position:fixed;top:0;left:50%;width:44px;height:44px;margin:0 -22px;border-radius:50%;background:var(--card);color:var(--rain);box-shadow:0 2px 8px #0004;display:grid;place-items:center;transform:translateY(-60px);z-index:1;opacity:0}#pull.on{opacity:1}#pull.back{transition:transform .2s}#pull.spin svg{animation:turn .8s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}
 .day .tt{text-align:right;font-variant-numeric:tabular-nums}.day .tt i{font-style:normal;color:var(--soft);display:inline-block;width:42px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;padding:20px}
@@ -88,9 +93,9 @@ a{color:var(--rain)}[hidden]{display:none!important}
     <div class="now"><div id="temp"></div><div id="big"></div></div>
     <div id="cond"></div><div id="sub"></div>
     <button id="model"></button>
-    <section id="rain"></section>
-    <section><div class="tabs" role="tablist"><button role="tab" data-k="t">Température</button><button role="tab" data-k="mm">Pluie (mm)</button><button role="tab" data-k="wind">Vent (km/h)</button><button role="tab" data-k="air">Air</button></div><div class="strip" id="hours"></div></section>
+    <section id="hourly"><div class="tabs" role="tablist"><button role="tab" data-k="t">Température</button><button role="tab" data-k="mm">Pluie (mm)</button><button role="tab" data-k="wind">Vent (km/h)</button><button role="tab" data-k="air">Air</button></div><div class="strip" id="hours"></div></section>
     <section id="days"></section>
+    <section id="rain"></section>
     <section id="air"></section>
     <section class="grid" id="info"></section>
     <button id="upd"></button>
@@ -127,7 +132,7 @@ try { const old = N && N.takeOld && N.takeOld(); if (old) for (const [k, v] of O
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const fr = (x, d = 0) => x.toLocaleString('fr-FR', { maximumFractionDigits: d }), deg = x => (Math.round(x) || 0) + '°';
-let place = load('place', null), favs = load('favs', []), saved = load('saved', []), data = null, tab = 't', openDay = null, seq = 0, locating = false;
+let place = load('place', null), favs = load('favs', []), saved = load('saved', []), data = null, tab = 't', openDay = null, allDays = false, seq = 0, locating = false;
 
 /* ---- Icônes ---- */
 const SUN = (x, y, r) => `<g fill="#F7B21B" stroke="#F7B21B" stroke-width="2.6" stroke-linecap="round"><circle cx="${x}" cy="${y}" r="${r}" stroke="none"/>${[...Array(8)].map((_, i) => { const a = i * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); return `<path d="M${x + c * (r + 4)} ${y + s * (r + 4)}L${x + c * (r + 7.5)} ${y + s * (r + 7.5)}"/>`; }).join('')}</g>`;
@@ -167,7 +172,12 @@ function strip(hours, k, nowFirst) {
   } else if (k === 'mm') over = `<svg class="curve" width="${W * hours.length}" height="110">${hours.map((h, i) => { const b = h.mm / top * 46; return `<rect x="${i * W + 14}" y="${100 - b}" width="28" height="${b}" rx="4" fill="var(--rain)"/><text x="${i * W + 28}" y="${92 - b}">${h.mm ? h.mm < .1 ? '<0,1' : fr(h.mm, 1) : '0'}</text>`; }).join('')}</svg>`;
   else if (k === 'air') over = `<svg class="curve" width="${W * hours.length}" height="110">${hours.map((h, i) => { const v = airAt(h.time, 'european_aqi'); if (v === null) return `<text x="${i * W + 28}" y="92">–</text>`; const b = 6 + Math.min(v, 120) / 120 * 50; return `<rect x="${i * W + 14}" y="${100 - b}" width="28" height="${b}" rx="4" fill="${aqi(v)[2]}"/><text x="${i * W + 28}" y="${92 - b}">${Math.round(v)}</text>`; }).join('')}</svg>`;
   else over = `<svg class="curve" width="${W * hours.length}" height="110">${hours.map((h, i) => h.wind === null ? '' : `<path transform="translate(${i * W + 28} 48) rotate(${h.dir + 180})" d="M0-11 7 9 0 5-7 9z" fill="var(--soft)"/><text x="${i * W + 28}" y="86">${fr(h.wind)}</text>`).join('')}</svg>`;
-  return `<div>${over}${hours.map((h, i) => `<div class="h"><div class="plot" style="height:112px"></div>${icon(h.code, h.day, 34)}<div class="pr">${h.prob >= 10 ? Math.round(h.prob / 5) * 5 + ' %' : ''}</div><div>${i === 0 && nowFirst ? 'Maint.' : h.time.endsWith('T00:00') && !nowFirst ? '0 h' : h.time.endsWith('T00:00') ? cap(dayName(h.time.slice(0, 10))) : hh(h.time)}</div></div>`).join('')}</div>`;
+  let dates = '';
+  if (nowFirst) { // un bloc par jour : son nom reste visible pendant le défilement, un trait marque minuit
+    const g = []; hours.forEach(h => { const d = h.time.slice(0, 10); if (!g.length || g[g.length - 1][0] !== d) g.push([d, 0]); g[g.length - 1][1]++; });
+    dates = `<div class="dates">${g.map(([d, n], i) => `<div style="width:${n * W}px">${n > 1 ? `<span>${i ? cap(dayName(d, true)) : "Aujourd'hui"}</span>` : ''}</div>`).join('')}</div>`;
+  }
+  return `<div>${dates}${over}${hours.map((h, i) => `<div class="h"><div class="plot" style="height:112px"></div>${icon(h.code, h.day, 34)}<div class="pr">${h.prob >= 10 ? Math.round(h.prob / 5) * 5 + ' %' : ''}</div><div>${i === 0 && nowFirst ? 'Maint.' : hh(h.time)}</div></div>`).join('')}</div>`;
 }
 const airAt = (t, v) => { const H = data.air && data.air.hourly, i = H ? H.time.indexOf(t) : -1, x = i < 0 || !H[v] ? null : H[v][i]; return x === undefined ? null : x; };
 function renderRain(now) {
@@ -216,7 +226,8 @@ function render() {
     if (d.date !== now.slice(0, 10)) return d;
     const s = summary(d.h.filter(x => x.time >= key)); return { ...d, code: s.code, prob: s.prob, mm: s.mm }; // seulement ce qui reste de la journée
   });
-  $('days').innerHTML = days.map((d, x) => `<div class="dwrap"><button class="day" data-d="${d.date}" aria-expanded="${openDay === d.date}"><span>${x ? cap(dayName(d.date, true)) : "Aujourd'hui"}</span><span class="pr">${d.prob >= 10 ? Math.round(d.prob / 5) * 5 + ' %' : ''}${dayRain(d, x)}</span>${icon(d.code, x > 0 || +now.slice(11, 13) < 18 || h.day, 34)}<span class="tt">${deg(d.max)}<i>${deg(d.min)}</i></span></button>${openDay === d.date ? `<div class="strip">${strip(d.h, tab, false)}</div>` : ''}</div>`).join('');
+  const more = days.length > 5;
+  $('days').innerHTML = days.slice(0, allDays ? 10 : 5).map((d, x) => `<div class="dwrap"><button class="day" data-d="${d.date}" aria-expanded="${openDay === d.date}"><span>${x ? cap(dayName(d.date, true)) : "Aujourd'hui"}</span><span class="pr">${d.prob >= 10 ? Math.round(d.prob / 5) * 5 + ' %' : ''}${dayRain(d, x)}</span>${icon(d.code, x > 0 || +now.slice(11, 13) < 18 || h.day, 34)}<span class="tt">${deg(d.max)}<i>${deg(d.min)}</i></span></button>${openDay === d.date ? `<div class="strip">${strip(d.h, tab, false)}</div>` : ''}</div>`).join('') + (more ? `<button id="more" aria-expanded="${allDays}">${allDays ? 'Réduire à 5 jours' : `Voir ${Math.min(10, days.length)} jours`}<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l5 5 5-5"/></svg></button>` : '');
   const dirs = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'], uv = today.uv;
   const cells = [
     ['Vent', h.wind === null ? '–' : fr(h.wind) + ' km/h', (h.dir === null ? '' : 'de ' + dirs[Math.round(h.dir / 45) % 8]).replace(/^de (est|ouest)/, "d'$1").replace(/^de (nord|sud)/, 'du $1')],
@@ -415,12 +426,48 @@ async function openRadar() {
 $('rain').onclick = e => { if (e.target.closest('[data-radar]')) openRadar(); }; $('mbody').onclick = e => { if (e.target.closest('[data-key]')) openKey(); }; $('place').onclick = openSearch; $('model').onclick = openModels; $('upd').onclick = () => refresh(true);
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheets);
 document.querySelector('.tabs').onclick = e => { const k = e.target.dataset.k; if (k) { const x = $('hours').scrollLeft; tab = k; render(); $('hours').scrollLeft = x; } };
+/* Appui long sur une tuile pour la déplacer */
+let dragging = false;
+{
+  const V = $('view'), tiles = () => [...V.querySelectorAll(':scope>section')], order = load('order', []);
+  if (Array.isArray(order) && order.length) { const ids = tiles().map(t => t.id); [...order.filter(i => ids.includes(i)), ...ids.filter(i => !order.includes(i))].forEach(i => V.insertBefore($(i), $('upd'))); }
+  let el, T, timer, x0, y0, y, grab, raf, mute = 0;
+  const place1 = () => {
+    const top = y + scrollY - grab, L = tiles().filter(t => !t.hidden), i = L.indexOf(el), a = L[i - 1], b = L[i + 1], mid = t => t.offsetTop + t.offsetHeight / 2;
+    // On déplace la voisine et non la tuile tenue : le doigt garde ainsi sa cible.
+    const swap = (t, before) => { const from = t.offsetTop; V.insertBefore(t, before); t.animate([{ transform: `translateY(${from - t.offsetTop}px)` }, { transform: 'none' }], { duration: 160, easing: 'ease-out' }); };
+    if (a && top < mid(a)) swap(a, el.nextSibling); else if (b && top + el.offsetHeight > mid(b)) swap(b, el);
+    el.style.transform = `translateY(${top - el.offsetTop}px)`;
+  };
+  const loop = () => { if (!dragging) return; const e = 110, h = innerHeight, v = y < e ? y - e : y > h - e ? y - h + e : 0; if (v) scrollBy(0, v / 7); place1(); raf = requestAnimationFrame(loop); };
+  const move = e => {
+    const t = e.touches[0];
+    if (!dragging) { if (Math.abs(t.clientX - x0) > 10 || Math.abs(t.clientY - y0) > 10 || e.touches.length > 1) end(); return; }
+    if (e.cancelable) e.preventDefault(); y = t.clientY;
+  };
+  const end = () => {
+    clearTimeout(timer); if (T) { T.removeEventListener('touchmove', move); T.removeEventListener('touchend', end); T.removeEventListener('touchcancel', end); T = null; }
+    if (!dragging) return; cancelAnimationFrame(raf); place1(); dragging = false; mute = Date.now();
+    const from = el.style.transform; el.style.transform = ''; el.classList.remove('lift'); el.animate([{ transform: from }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+    save('order', tiles().map(t => t.id));
+  };
+  V.addEventListener('touchstart', e => {
+    end(); el = e.target.closest('section'); if (!el || e.touches.length > 1) return;
+    T = e.target; x0 = e.touches[0].clientX; y = y0 = e.touches[0].clientY;
+    // Écouteurs posés sur l'élément touché : ils survivent à une mise à jour de la tuile pendant le geste.
+    T.addEventListener('touchmove', move, { passive: false }); T.addEventListener('touchend', end); T.addEventListener('touchcancel', end);
+    timer = setTimeout(() => { dragging = true; grab = y + scrollY - el.offsetTop; el.classList.add('lift'); if (N && N.buzz) N.buzz(); loop(); }, 450);
+  }, { passive: true });
+  V.addEventListener('contextmenu', e => e.preventDefault());
+  V.addEventListener('click', e => { if (dragging || Date.now() - mute < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+}
 /* Tirer vers le bas pour actualiser */
 {
   let y0 = 0, x0 = 0, d = 0, on = 0, busy = false; const P = $('pull'), put = y => { P.style.transform = `translateY(${y}px)`; P.firstChild.style.transform = busy ? '' : `rotate(${y * 3}deg)`; };
   const free = () => !busy && data && scrollY <= 0 && !document.querySelector('.sheet:not([hidden])');
   addEventListener('touchstart', e => { on = e.touches.length === 1 && free() ? 1 : 0; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; d = 0; }, { passive: true });
   addEventListener('touchmove', e => {
+    if (dragging) on = 0;
     if (!on || e.touches.length > 1) return; const y = e.touches[0].clientY - y0, x = Math.abs(e.touches[0].clientX - x0);
     if (on === 1) { if (Math.abs(y) < 8 && x < 8) return; if (y <= x || !free()) { on = 0; return; } on = 2; P.classList.remove('back'); P.classList.add('on'); }
     if (e.cancelable) e.preventDefault(); d = Math.max(0, y); put(Math.min(96, d * .5) - 50);
@@ -433,7 +480,7 @@ document.querySelector('.tabs').onclick = e => { const k = e.target.dataset.k; i
   };
   addEventListener('touchend', up); addEventListener('touchcancel', up);
 }
-$('days').onclick = e => { const b = e.target.closest('.day'); if (b) { openDay = openDay === b.dataset.d ? null : b.dataset.d; render(); } };
+$('days').onclick = e => { if (e.target.closest('#more')) { allDays = !allDays; if (!allDays) openDay = null; const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; if ($('days').getBoundingClientRect().top < 0) $('days').scrollIntoView(); return; } const b = e.target.closest('.day'); if (b) { openDay = openDay === b.dataset.d ? null : b.dataset.d; render(); } };
 function goBack() { if (document.querySelector('.sheet:not([hidden])')) { closeSheets(); return true; } if (openDay) { openDay = null; render(); return true; } return false; }
 let started = false;
 function onAppResume() { if (!started || locating) return; if (place && place.here && data && Date.now() - data.at > 15 * 60000) { locate(); render(); } else if (place) refresh(); }
