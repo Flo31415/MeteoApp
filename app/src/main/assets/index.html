@@ -283,7 +283,7 @@ async function loadRain(p, id, src = rainSources(p)) {
     if (id !== seq || !data) return; const { model, rad, near, fine, quick } = got, obs = fine || quick, base = model || hourly;
     checking = !last; const S = near?.length ? joinRain(base, near, off) : rad ? fuseRain(base, rad, off) : base;
     Object.assign(data, { rain: S, obs: obs ? { ...obs, rough: !fine && !!keyed, at: new Date(obs.t + off * 1000).toISOString().slice(0, 16) } : null }); if (last) data.rainAt = Date.now();
-    save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x;
+    keep(); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x;
   };
   try {
     if (data.rain === undefined) put();
@@ -302,9 +302,9 @@ async function refresh(force) {
     try { j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e) { if (e.status !== 400) throw e; try { chain = ['ecmwf_ifs', 'best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } catch (e2) { if (e2.status !== 400) throw e2; chain = ['best_match']; j = await getJSON(forecastUrl(p.lat, p.lon, chain)); } }
     data = { at: Date.now(), key: keyOf(p), f: mergeForecast(j, chain) };
     if (old && old.key === data.key) for (const k of ['air', 'meas', 'long']) if (old[k]) data[k] = old[k]; // affiché en attendant la suite
-    const rain = loadRain(p, id, src); save('data', data); say(''); render();
+    const rain = loadRain(p, id, src); keep(); say(''); render();
     // Le reste arrive ensuite, sans bloquer l'affichage.
-    const done = part => { if (id !== seq) return; Object.assign(data, part); save('data', data); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; };
+    const done = part => { if (id !== seq) return; Object.assign(data, part); keep(); const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; };
     getJSON(airUrl(p.lat, p.lon)).then(air => done({ air }), () => done({ air: null }));
     import('./air.js').then(m => m.measured(p.lat, p.lon)).then(meas => { if (meas) done({ meas }); }).catch(() => {}); // stations françaises
     getJSON(longUrl(p.lat, p.lon)).then(x => done({ long: digest(x) })).catch(() => {});
@@ -314,22 +314,41 @@ async function refresh(force) {
     say(e.status === 429 ? 'Trop de demandes pour le moment. Réessaie plus tard.' : data ? 'Pas de connexion. Voici les dernières prévisions reçues.' : 'Impossible de charger les prévisions. Vérifie ta connexion.', true); render();
   }
 }
+const keep = () => { save('data', data); if (place?.here) save('homeData', data); }; // les prévisions de ma position restent prêtes pour la prochaine ouverture
 const keyOf = p => (+p.lat).toFixed(3) + ',' + (+p.lon).toFixed(3);
-function setPlace(p) {
-  const same = place && keyOf(place) === keyOf(p); place = p; save('place', p);
+function setPlace(p, quiet) {
+  locating = false; // choisir une ville annule une recherche de position en cours
+  const same = place && keyOf(place) === keyOf(p); place = p; save('place', p); if (p.here) save('home', p);
   if (!same) { data = null; openDay = null; }
   if (!p.here) { saved = [p, ...saved.filter(s => keyOf(s) !== keyOf(p))].slice(0, 6); save('saved', saved); }
-  closeSheets(); render(); refresh(!same);
+  if (!quiet) closeSheets(); render(); refresh(!same);
 }
-function locate() {
-  locating = true; closeSheets(); say('Recherche de ta position…');
+const sheetOpen = () => !!document.querySelector('.sheet:not([hidden])');
+const cached = p => p && [load('data', null), load('homeData', null)].find(d => d && d.key === keyOf(p)) || null;
+/* À l'ouverture : la dernière position connue s'affiche tout de suite, puis la position du moment est vérifiée. */
+function goHome() {
+  const home = load('home', place?.here ? place : null);
+  if (home && !(place?.here && data)) { place = home; data = cached(home); openDay = null; }
+  if (!data) data = cached(place);
+  render(); scrollTo(0, 0); locate(true);
+  setTimeout(() => { if (locating && place?.here) refresh(); }, 2500); // position lente : on actualise déjà l'ancienne
+}
+let auto = false;
+function locate(silent) {
+  auto = !!silent; locating = true; if (!auto) closeSheets(); if (!auto || !place?.here || !data) say('Recherche de ta position…');
   if (N) N.locate();
   else if (navigator.geolocation) navigator.geolocation.getCurrentPosition(g => onLocation(g.coords.latitude, g.coords.longitude, '', ''), () => onLocationError('permission'));
   else onLocationError('off');
 }
-function onLocation(lat, lon, name, cc) { if (!locating) return; locating = false; say(''); setPlace({ lat, lon, name: name || 'Ma position', cc, here: true }); }
+function onLocation(lat, lon, name, cc) {
+  if (!locating) return; say('');
+  // Moins de 500 m d'écart : même endroit, on garde les prévisions déjà chargées.
+  const o = place, near = o?.here && Math.hypot(lat - o.lat, (lon - o.lon) * Math.cos(lat * Math.PI / 180)) * 111.2 < .5;
+  setPlace({ lat: near ? o.lat : lat, lon: near ? o.lon : lon, name: name || (near && o.name) || 'Ma position', cc: cc || (near && o.cc) || '', here: true }, auto);
+}
 function onLocationError(why) {
   if (!locating) return; locating = false;
+  if (auto && why === 'permission' && place && !place.here) { say(''); return void refresh(); } // position refusée : la dernière ville choisie, sans insister
   say(why === 'permission' ? "L'accès à la position est refusé. Choisis une ville, ou autorise la position dans les réglages Android." : 'Position introuvable. Active la localisation du téléphone, ou choisis une ville.');
   if (!place) { openSearch(); const t = document.createElement('p'); t.textContent = $('msg').textContent; t.style.margin = '8px 0'; $('list').prepend(t); } else refresh();
 }
@@ -483,10 +502,14 @@ let dragging = false;
 $('days').onclick = e => { if (e.target.closest('#more')) { allDays = !allDays; if (!allDays) openDay = null; const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; if ($('days').getBoundingClientRect().top < 0) $('days').scrollIntoView(); return; } const b = e.target.closest('.day'); if (b) { openDay = openDay === b.dataset.d ? null : b.dataset.d; render(); } };
 function goBack() { if (document.querySelector('.sheet:not([hidden])')) { closeSheets(); return true; } if (openDay) { openDay = null; render(); return true; } return false; }
 let started = false;
-function onAppResume() { if (!started || locating) return; if (place && place.here && data && Date.now() - data.at > 15 * 60000) { locate(); render(); } else if (place) refresh(); }
-data = load('data', null); if (data && (!place || data.key !== keyOf(place))) data = null;
-started = true; render();
-if (!place || place.here) locate(); else refresh();
+let left = 0;
+function onAppPause() { left = Date.now(); }
+function onAppResume() {
+  if (!started || locating) return;
+  if (left && Date.now() - left > 5 * 60000 && !sheetOpen()) { left = 0; goHome(); } // retour après un moment : comme une ouverture
+  else if (place) refresh();
+}
+started = true; goHome();
 setInterval(() => { if (data && !document.hidden && !document.querySelector('.sheet:not([hidden])') && !openDay) { const x = $('hours').scrollLeft; render(); $('hours').scrollLeft = x; if (Date.now() - (data.rainAt || data.at) > 4 * 60000) loadRain(place, seq || ++seq); } }, 60000);
 </script>
 </body>

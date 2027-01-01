@@ -37,7 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 
 public class MainActivity extends Activity {
-    private static final long FRESH_MS = 20 * 60 * 1000;
+    private static final long FRESH_MS = 3 * 60 * 1000;
     // Reserved by Google for in-app content: pages are read from the APK, never from the network.
     private static final String HOST = "appassets.androidplatform.net", HOME = "https://" + HOST + "/index.html";
     private WebView web;
@@ -121,6 +121,12 @@ public class MainActivity extends Activity {
     public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
         js("window.applyTheme&&applyTheme()");
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        js("window.onAppPause&&onAppPause()");
     }
 
     @Override
