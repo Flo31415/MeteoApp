@@ -35,7 +35,7 @@ def watch(name, secs=14, g=None):
         time.sleep(.3)
 ev(LILLE); time.sleep(6); L('ancienne version, ville choisie', S()); stop()
 L(sh('adb install -r new.apk').strip()); start(); watch('1re ouverture, après mise à jour',18,(-1.55,43.48)); shot('a')
-ev(LILLE); time.sleep(6); L('ville choisie', S()); stop(); start(); watch('réouverture',14,(-1.55,43.48)); shot('b')
+ev(LILLE); time.sleep(6); L('ville choisie', S()); stop(); start(); watch('réouverture',14,(-1.552,43.481)); L('coordonnées gardées', ev('place.lat+" "+place.lon')); shot('b')
 ev(LILLE); time.sleep(5); sh('adb shell input keyevent HOME'); time.sleep(2); start(); time.sleep(4); L('retour rapide : garde la ville', S())
 sh('adb shell input keyevent HOME'); time.sleep(2); ev('left-=600000;1'); start(); watch('retour après 10 min',10,(-1.55,43.48))
 stop(); start(); time.sleep(.8); L('pendant la recherche', S(), ev("openSearch();locating=true;auto=true;1")); geo(-1.55,43.48,8); L('recherche ouverte pas fermée', ev("!$('search').hidden"), S()); ev(LILLE); geo(-1.55,43.48,5); L('ville choisie prioritaire', S())
