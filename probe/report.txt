@@ -1,0 +1,71 @@
+    versionName=113.0.5672.136
+ Physical size: 1080x2400
+
+Performing Streamed Install
+Success
+
+ancienne version, ville choisie Lille | false | true | false |  | 0
+Performing Streamed Install
+Success
+  1re ouverture, après mise à jour 1.5s Lille | false | false | true | Recherche de ta position… | 0
+  1re ouverture, après mise à jour 2.6s Biarritz | true | true | false |  | 0
+ville choisie Lille | false | true | false |  | 0
+  réouverture 0.8s Biarritz | true | true | true |  | 0
+  réouverture 2.0s Biarritz | true | true | false |  | 0
+coordonnées gardées 43.47747747747748 -1.5394817966877306
+retour rapide : garde la ville Lille | false | true | false |  | 0
+  retour après 10 min 0.7s Biarritz | true | true | false |  | 0
+pendant la recherche Biarritz | true | true | false |  | 0 1
+recherche ouverte pas fermée True Biarritz | true | true | true |  | 0
+ville choisie prioritaire Lille | false | true | false |  | 0
+  localisation coupée 0.2s Biarritz | true | true | true |  | 0
+  localisation coupée 1.4s Biarritz | true | true | false | Position introuvable. Active la localisation du téléphone, ou choisis une ville. | 0
+plantages 0
+  position refusée 0.2s Biarritz | true | true | true |  | 0
+  position refusée 1.8s Biarritz | true | true | false | L'accès à la position est refusé. Choisis une ville, ou autorise la position dans les réglages Android. | 0
+== fermetures
+01-01 10:47:51.524   518  1867 I ActivityManager: Force stopping fr.flo.meteo appid=10192 user=0: from pid 4732
+01-01 10:47:51.534   518  1867 I ActivityManager: Killing 3267:fr.flo.meteo/u0a192 (adj 0): stop fr.flo.meteo due to from pid 4732
+01-01 10:47:51.534   518  1867 I am_kill : [0,3267,fr.flo.meteo,0,stop fr.flo.meteo due to from pid 4732]
+01-01 10:47:52.210   518   545 I ActivityManager: Force stopping fr.flo.meteo appid=10192 user=-1: installPackageLI
+01-01 10:47:52.599   518   569 I ActivityManager: Force stopping fr.flo.meteo appid=10192 user=0: pkg removed
+01-01 10:48:16.103   518  1415 I ActivityManager: Process com.google.android.gms.persistent (pid 1419) has died: fg  BFGS
+01-01 10:48:16.106   518  1415 I am_proc_died: [0,1419,com.google.android.gms.persistent,0,5]
+01-01 10:48:16.134   518  2305 I ActivityManager: Process com.google.android.gms (pid 1465) has died: fg  BFGS
+01-01 10:48:16.134   518  2305 I am_proc_died: [0,1465,com.google.android.gms,0,5]
+01-01 10:48:16.379   518  1867 I ActivityManager: Process com.google.android.gms.ui (pid 4458) has died: fg  SVC 
+01-01 10:48:16.379   518  1867 I am_proc_died: [0,4458,com.google.android.gms.ui,0,10]
+01-01 10:48:20.496   518  2605 I ActivityManager: Force stopping fr.flo.meteo appid=10192 user=0: from pid 5958
+01-01 10:48:20.498   518  2605 I ActivityManager: Killing 4779:fr.flo.meteo/u0a192 (adj 0): stop fr.flo.meteo due to from pid 5958
+01-01 10:48:20.498   518  2605 I am_kill : [0,4779,fr.flo.meteo,0,stop fr.flo.meteo due to from pid 5958]
+01-01 10:49:01.818   518   913 I ActivityManager: Force stopping fr.flo.meteo appid=10192 user=0: from pid 6475
+01-01 10:49:01.819   518   913 I ActivityManager: Killing 5978:fr.flo.meteo/u0a192 (adj 0): stop fr.flo.meteo due to from pid 6475
+01-01 10:49:01.819   518   913 I am_kill : [0,5978,fr.flo.meteo,0,stop fr.flo.meteo due to from pid 6475]
+01-01 10:49:14.286   518  1846 I ActivityManager: Force stopping fr.flo.meteo appid=10192 user=0: from pid 6623
+01-01 10:49:14.288   518  1846 I ActivityManager: Killing 6487:fr.flo.meteo/u0a192 (adj 0): stop fr.flo.meteo due to from pid 6623
+01-01 10:49:14.288   518  1846 I am_kill : [0,6487,fr.flo.meteo,0,stop fr.flo.meteo due to from pid 6623]
+01-01 10:49:27.402   518   588 I ActivityManager: Force stopping fr.flo.meteo appid=10192 user=0: from pid 6924
+01-01 10:49:27.404   518   588 I ActivityManager: Killing 6651:fr.flo.meteo/u0a192 (adj 0): stop fr.flo.meteo due to from pid 6924
+01-01 10:49:27.404   518   588 I am_kill : [0,6651,fr.flo.meteo,0,stop fr.flo.meteo due to from pid 6924]
+
+          timestamp=2027-01-01 10:49:27.405 pid=6696 realUid=99004 packageUid=10192 definingUid=10134 user=0
+          process=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          timestamp=2027-01-01 10:49:27.404 pid=6651 realUid=10192 packageUid=10192 definingUid=10192 user=0
+          process=fr.flo.meteo reason=10 (USER REQUESTED) subreason=21 (FORCE STOP) status=0
+          timestamp=2027-01-01 10:49:14.290 pid=6518 realUid=99003 packageUid=10192 definingUid=10134 user=0
+          process=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          timestamp=2027-01-01 10:49:14.288 pid=6487 realUid=10192 packageUid=10192 definingUid=10192 user=0
+          process=fr.flo.meteo reason=10 (USER REQUESTED) subreason=21 (FORCE STOP) status=0
+          timestamp=2027-01-01 10:49:01.819 pid=6023 realUid=99002 packageUid=10192 definingUid=10134 user=0
+          process=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          timestamp=2027-01-01 10:49:01.819 pid=5978 realUid=10192 packageUid=10192 definingUid=10192 user=0
+          process=fr.flo.meteo reason=10 (USER REQUESTED) subreason=21 (FORCE STOP) status=0
+          timestamp=2027-01-01 10:48:20.506 pid=4827 realUid=99001 packageUid=10192 definingUid=10134 user=0
+          process=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          timestamp=2027-01-01 10:48:20.498 pid=4779 realUid=10192 packageUid=10192 definingUid=10192 user=0
+          process=fr.flo.meteo reason=10 (USER REQUESTED) subreason=21 (FORCE STOP) status=0
+          timestamp=2027-01-01 10:47:51.535 pid=3427 realUid=99000 packageUid=10192 definingUid=10134 user=0
+          process=com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          timestamp=2027-01-01 10:47:51.534 pid=3267 realUid=10192 packageUid=10192 definingUid=10192 user=0
+          process=fr.flo.meteo reason=10 (USER REQUESTED) subreason=21 (FORCE STOP) status=0
+
